@@ -15,15 +15,17 @@ public sealed class LocationsWindow : Window
     public SavedLocations Result { get; }
     private readonly MachineProfile _limits;
     private readonly Func<double[]?> _position;
+    /// <summary>$23/$130/$131: X/Y are shown and typed in mm from the home corner, saved as machine coordinates.</summary>
+    private readonly IReadOnlyDictionary<int, double> _table;
     private readonly ListBox _list = new() { Height = 220, Background = B(0x10, 0x20, 0x2E), Foreground = Ink, BorderBrush = B(0x3C, 0x51, 0x67) };
     private readonly TextBox _name = Box(), _x = Box(), _y = Box(), _z = Box();
     private readonly CheckBox _keepUp = new() { Content = "Z stannar uppe (vanligast för fräsbyte och parkering)", Foreground = Ink, Margin = new Thickness(0, 6, 0, 0) };
     private readonly TextBlock _error = new() { Foreground = Bad, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
 
-    public LocationsWindow(SavedLocations locations, MachineProfile limits, string machineName, Func<double[]?> position)
+    public LocationsWindow(SavedLocations locations, MachineProfile limits, string machineName, Func<double[]?> position, IReadOnlyDictionary<int, double> table)
     {
         Result = new SavedLocations { Locations = locations.Locations.Select(l => new SavedLocation { Id = l.Id, Name = l.Name, X = l.X, Y = l.Y, Z = l.Z }).ToList() };
-        _limits = limits; _position = position;
+        _limits = limits; _position = position; _table = table;
         Title = "Platser – " + machineName;
         Width = 560; Height = 640;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -32,8 +34,8 @@ public sealed class LocationsWindow : Window
         var body = new StackPanel { Margin = new Thickness(18, 14, 18, 14) };
         body.Children.Add(new TextBlock
         {
-            Text = "Platser maskinen åker till med ett klick, i maskinkoordinater (gäller den här maskinen, inte projektet). Z lyfts alltid först. " +
-                   "Enklast: jogga dit, skriv ett namn och klicka Spara där fräsen står.",
+            Text = "Platser maskinen åker till med ett klick (gäller den här maskinen, inte projektet). X och Y i mm från hemhörnet, som linjalerna i maskinvyn; " +
+                   "Z i mm ned från toppen. Z lyfts alltid först. Enklast: jogga dit, skriv ett namn och klicka Spara där fräsen står.",
             Foreground = Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8)
         });
         body.Children.Add(_list);
@@ -45,7 +47,7 @@ public sealed class LocationsWindow : Window
 
         body.Children.Add(new TextBlock { Text = "PLATS", Foreground = Muted, FontSize = 11, FontWeight = FontWeights.Bold });
         body.Children.Add(Row("Namn", _name));
-        var xyz = new UniformGrid3(Row("X (MPos)", _x), Row("Y (MPos)", _y), Row("Z (MPos)", _z));
+        var xyz = new UniformGrid3(Row("X (mm från hemhörnet)", _x), Row("Y (mm från hemhörnet)", _y), Row("Z (mm ned från toppen)", _z));
         body.Children.Add(xyz);
         body.Children.Add(_keepUp);
         var here = new Button { Content = "Spara där fräsen står", FontWeight = FontWeights.SemiBold };
@@ -99,7 +101,7 @@ public sealed class LocationsWindow : Window
             _list.Items.Add(new ListBoxItem
             {
                 Tag = l,
-                Content = $"{l.Name}   X {F(l.X)}  Y {F(l.Y)}  " + (l.Z is double z ? $"Z {F(z)}" : "Z uppe") +
+                Content = $"{l.Name}   X {F(TableX(l))}  Y {F(TableY(l))}  " + (l.Z is double z ? $"Z {F(-z)} ned" : "Z uppe") +
                           (SavedLocations.Check(l, _limits) is string p ? "   ⚠ " + p : ""),
             });
     }
@@ -107,7 +109,7 @@ public sealed class LocationsWindow : Window
     private void Show(SavedLocation? l)
     {
         if (l is null) return;
-        _name.Text = l.Name; _x.Text = F(l.X); _y.Text = F(l.Y); _z.Text = l.Z is double z ? F(z) : "";
+        _name.Text = l.Name; _x.Text = F(TableX(l)); _y.Text = F(TableY(l)); _z.Text = l.Z is double z ? F(-z) : "";
         _keepUp.IsChecked = l.Z is null; _z.IsEnabled = l.Z is not null;
         _error.Text = "";
     }
@@ -115,11 +117,20 @@ public sealed class LocationsWindow : Window
     private SavedLocation? Read(Guid id)
     {
         bool P(TextBox t, out double v) => double.TryParse(t.Text.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out v);
-        if (!P(_x, out var x) || !P(_y, out var y)) { _error.Text = "X och Y måste vara tal (maskinkoordinater, negativa)."; return null; }
+        if (!P(_x, out var x) || !P(_y, out var y)) { _error.Text = "X och Y måste vara tal (mm från hemhörnet)."; return null; }
+        if (TablePoint.Check(x, y, _table, _limits.LimitMarginMm) is string outside) { _error.Text = outside; return null; }
         double? z = null;
-        if (_keepUp.IsChecked != true) { if (!P(_z, out var zz)) { _error.Text = "Z måste vara ett tal, eller kryssa i att Z stannar uppe."; return null; } z = zz; }
-        return new SavedLocation { Id = id, Name = _name.Text.Trim(), X = x, Y = y, Z = z };
+        if (_keepUp.IsChecked != true)
+        {
+            if (!P(_z, out var down) || down < 0) { _error.Text = "Z måste vara mm ned från toppen (0 eller mer), eller kryssa i att Z stannar uppe."; return null; }
+            z = -down;
+        }
+        var (mx, my) = TablePoint.ToMachine(x, y, _table);
+        return new SavedLocation { Id = id, Name = _name.Text.Trim(), X = Math.Round(mx, 3), Y = Math.Round(my, 3), Z = z };
     }
+
+    private double TableX(SavedLocation l) => TablePoint.FromMachine(l.X, l.Y, _table).X;
+    private double TableY(SavedLocation l) => TablePoint.FromMachine(l.X, l.Y, _table).Y;
 
     private bool Validate(SavedLocation l)
     {

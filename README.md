@@ -1,4 +1,4 @@
-﻿# CNC Studio – källkod (senaste: 0.9.82)
+﻿# CNC Studio – källkod (senaste: 0.9.84)
 
 ## 0.5.6 – CAM-kontroll av fastspänningar (XY)
 
@@ -265,6 +265,33 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
 **Tester:** 316 tester. Inte testad mot riktig maskin ännu.
 ### Release-bygge
 `powershell -ExecutionPolicy Bypass -File tools\publish.ps1` bygger en fristående `CNC Studio.exe` (ingen .NET-installation behövs) med `Installera.txt` till `<CNC Studio-mappen>\Programversioner\CNC Studio <version>`. CNC Studio-mappen är synkmappen (Arkiv → Synkmapp), annars Dokument\CNC Studio. En befintlig version skrivs aldrig över.
+
+## 0.9.84 – Projektet följer maskinens profil, demomaskinen är 500 × 500
+
+- **Frågan om maskinprofilen kom igen och igen.** Ett projekt sparar en kopia av maskinprofilen. När projektet öppnades, eller samma maskin valdes vid anslutningen, behölls den kopian, även om maskinens sparade profil sedan hade uppdaterats från $$. Anslutningen jämförde då maskinen med de gamla värdena och frågade igen om skillnader som redan var avgjorda.
+  - **Vid öppning:** när ett projekt öppnas eller återställs från autosparning används maskinens sparade profil (`MachineLibrary.NewerProfileFor`) om projektets kopia är äldre. Projektfilen ändras först när du sparar.
+  - **Vid anslutning:** när du väljer en maskin, eller ansluter på en port, tar projektet maskinens profil även när det är samma maskin, så fort värdena skiljer sig.
+  - **Resultat:** frågan kommer nu bara när maskinens $$ verkligen skiljer sig från maskinens sparade profil.
+- **Demomaskinen är en X-Carve 500,** som den riktiga maskinen: 500 × 500 mm arbetsyta och 100 mm Z (`SimulatedGrbl.XCarve500Settings`).
+  - **Uppgradering en gång:** en demomaskin som fortfarande har den tidigare standardstorleken 750 × 750 × 65 flyttas till den nya storleken en gång. Dess nollpunkter nollställs, eftersom de gällde den gamla ramen. En storlek som har satts för hand behålls.
+  - **Profilerna:** demoprofilerna "Demo" och "Demomaskin" har båda 500 × 500 × 100, så anslutningen till DEMO frågar inte längre om arbetsytan.
+  - **Testerna:** simulatorn i testerna är som förut en X-Carve 750 när ingen startinställning anges.
+- **Tester:** att en äldre kopia byts mot maskinens profil, och att en aktuell kopia eller okänd maskin lämnas. Att en ny demomaskin är 500 × 500 × 100 och homar till −499. Att en gammal 750-demo uppgraderas en gång och att en handsatt storlek behålls.
+
+## 0.9.83 – Gå till en punkt på bordet i mm från hemhörnet
+
+- **Gå till en punkt på bordet.** Pilen ▾ vid *Gå till X0 Y0* eller Maskin-menyn öppnar fönstret. Där anges X och Y i samma mått som linjalerna i maskinvyn, *Material på bordet* och fräsmarkören: positiva mm från hemhörnet. Du behöver inte räkna om till GRBL:s negativa maskinkoordinater (−$13x … 0).
+  - **Omräkningen** (`TablePoint`) använder maskinens egna $23 (homingriktning) och $130/$131. Värdena läses från maskinen när den är ansluten, annars från profilen.
+  - **Fönstret** visar live var fräsen står i samma mått. *Materialets nollpunkt* fyller i hörnet eller mitten enligt placeringen, och *Där fräsen står* fyller i fräsens läge.
+  - **Rörelsen:** `G53 G0 Z−marginal`, därefter `G53 G0 X Y`, samma sätt som *Gå till X0 Y0* och platserna. Det kräver homing. En punkt närmare gränslägena än marginalen stoppas, med det tillåtna intervallet i samma mått.
+- **Platser…:** X och Y skrivs och visas i mm från hemhörnet, och Z i mm ned från toppen. De sparas som förut i maskinkoordinater, så befintliga platser ligger kvar där de var. Knapparnas förklaringar använder samma mått.
+- **Rättat:** gradtecknet i fräsnamn, till exempel "5,5°", blev "?" i G-codens kommentarer. Nu står det "grader". Även Ø och ü skrivs om.
+- **Kontrollerat inför 3D-jobbet "Zelda relief i ek"** med den riktiga maskinens $$ (500 × 500 × 100, Grbl 1.1g):
+  - Båda programmen skapas utan kritiska fel: grovfräsning med 6 mm fräs, 17 794 rader och cirka 63 min, och finfräsning med konisk kulfräs R0,4, 310 982 rader och cirka 5 h 50 min.
+  - Ingen snabbförflyttning går i sidled under 2 mm, och kontrollen före start godkänner båda.
+  - Mot simulerad GRBL med samma inställningar kördes båda programmen klart utan larm eller fel, med M0-pausen för frässtart.
+  - Materialet från G-coden stämmer med det planerade, med en största skillnad på 0,003 mm.
+- **Tester:** omräkning åt båda hållen för hemhörn fram-vänster och bak-höger, vägen dit, punkter som maskinen inte når, och profilen när maskinen inte är ansluten. Materialets nollpunkt hamnar där X0 Y0 kommer att ligga.
 
 ## 0.9.82 – Materialet fräses bort i 3D under körning
 
