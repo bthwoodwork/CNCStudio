@@ -1,4 +1,4 @@
-# CNC Studio – källkod (senaste: 0.9.96)
+# CNC Studio – källkod (senaste: 0.9.97)
 
 ## 0.5.6 – CAM-kontroll av fastspänningar (XY)
 
@@ -265,6 +265,23 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
 **Tester:** 316 tester. Inte testad mot riktig maskin ännu.
 ### Release-bygge
 `powershell -ExecutionPolicy Bypass -File tools\publish.ps1` bygger en fristående `CNC Studio.exe` (ingen .NET-installation behövs) med `Installera.txt` till `<CNC Studio-mappen>\Programversioner\CNC Studio <version>`. CNC Studio-mappen är synkmappen (Arkiv → Synkmapp), annars Dokument\CNC Studio. En befintlig version skrivs aldrig över.
+
+## 0.9.97 – Datorns egen kopia av synkmappen hålls uppdaterad
+
+- **Kopia vid start och stängning:** när synkmappen används kopieras den till datorns egen mapp, Dokument\CNC Studio. Startar CNC Studio någon gång utan Google Drive finns då de senaste verktygen, materialen, maskinerna, makrona och projekten där.
+  - **Vid start:** allt kopieras, även Projekt, i bakgrunden.
+  - **Vid stängning:** bara de små filerna i Verktyg, Material och Inställningar.
+  - **Vad som kopieras:** bara filer som skiljer sig. Storlek och tid jämförs, och små filer jämförs också på innehåll. Ingenting i datorns mapp raderas.
+  - **Inte med:** Loggar och Programversioner. Varje dator har sina egna loggar.
+- **Ändringar gjorda utan synkmappen:** om CNC Studio måste starta utan synkmappen kommer programmet ihåg det. Nästa gång synkmappen finns visas filerna som ändrades under tiden:
+  - **Ja** kopierar dem till synkmappen.
+  - **Nej** behåller synkmappens versioner, och datorns kopia följer dem igen.
+  - Fram till dess skrivs datorns kopia aldrig över, så ingenting går förlorat.
+- **Tester:** 806, varav 4 nya. De kontrollerar:
+  - att kopian följer synkmappen och att inget raderas,
+  - att ingen kopiering görs utan synkmapp,
+  - att ändringar gjorda utan Drive erbjuds och kopieras,
+  - att ett Nej återställer synkmappens versioner.
 
 ## 0.9.96 – Synkmappen byts inte tyst mitt i en session
 

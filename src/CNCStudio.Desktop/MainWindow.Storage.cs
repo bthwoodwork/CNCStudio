@@ -30,13 +30,67 @@ public partial class MainWindow
         try { s.EnsureFolders(); } catch (Exception) { /* shown below if the sync folder is missing */ }
         if (s.SyncFolderMissing)
         {
+            s.MarkOfflineSession();
             StatusText.Text = $"Synkmappen {s.Settings.SyncFolder} hittas inte (är Google Drive igång?) – sparar bara på den här datorn tills den syns.";
             AppDialog.Show(this, $"Synkmappen hittas inte:\n{s.Settings.SyncFolder}\n\nÄr Google Drive för datorn igång och inloggat? " +
-                "Tills mappen syns igen läser och sparar CNC Studio bara på den här datorn.\n\nStarta om CNC Studio när Google Drive är igång.",
+                $"Tills mappen syns igen läser och sparar CNC Studio i datorns egen kopia ({s.LocalDataFolder}).\n\n" +
+                "Starta om CNC Studio när Google Drive är igång. Då får du välja om det du ändrat under tiden ska kopieras till synkmappen.",
                 "Synkmapp", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         else if (s.ActiveSyncFolder is string f)
+        {
             StatusText.Text = "Projekt och inställningar synkas via " + f + ".";
+            OfferOfflineChanges(s);
+            // The computer's own copy is brought up to date in the background (used if Drive is missing next time).
+            _ = Task.Run(() => { try { s.MirrorToLocal(); } catch (Exception ex) { App.LogError(ex); } });
+        }
+    }
+
+    /// <summary>
+    /// The last session ran without the sync folder: what it changed in the computer's folder is offered to the sync folder
+    /// (Ja) or let go (Nej – the sync folder's versions stay, and the computer's copy follows them again).
+    /// </summary>
+    private void OfferOfflineChanges(AppStorage s)
+    {
+        if (!s.WasOffline) return;
+        var changed = s.OfflineChanges();
+        if (changed.Count > 0)
+        {
+            var list = string.Join("\n", changed.Take(12).Select(c => "• " + c)) + (changed.Count > 12 ? $"\n… och {changed.Count - 12} till" : "");
+            var answer = AppDialog.Show(this,
+                "Förra gången kördes CNC Studio utan synkmappen, och de här filerna ändrades då bara på den här datorn:\n\n" + list +
+                "\n\nKopiera dem till synkmappen? De ersätter synkmappens versioner.\n\nNej = synkmappens versioner gäller, och datorns kopia uppdateras efter dem.",
+                "Ändringar gjorda utan synkmappen", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (answer == MessageBoxResult.Yes)
+            {
+                try
+                {
+                    int n = s.CopyToSync(changed);
+                    StatusText.Text = $"{n} filer från datorn kopierade till synkmappen.";
+                    RefreshLibrariesAfterSync();
+                }
+                catch (Exception ex) { Error("Kunde inte kopiera till synkmappen: " + ex.Message); return; }   // the mark stays: asked again next time
+            }
+        }
+        s.ClearOfflineMark();
+    }
+
+    /// <summary>The tool and material libraries read again (the files changed under the program).</summary>
+    private void RefreshLibrariesAfterSync()
+    {
+        _tools = LoadTools();
+        _materials = LoadMaterials();
+        RefreshMaterialPicker();
+        var current = SelectedTool?.Name;
+        RefreshToolPicker();
+        SelectTool(current);
+    }
+
+    /// <summary>When the program closes: the small shared files (tools, material, settings, macros) to the computer's copy.</summary>
+    private static void MirrorOnClose()
+    {
+        try { AppStorage.Current.MirrorToLocal(includeProjects: false); }
+        catch (Exception ex) { App.LogError(ex); }   // never stop the program from closing
     }
 
     /// <summary>Projects folder for Open/Save – created if needed; empty string lets Windows choose.</summary>

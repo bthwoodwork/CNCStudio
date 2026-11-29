@@ -340,6 +340,7 @@ public partial class MainWindow : Window
         SavePlacement();
         SaveDockLayout();
         if (_grbl is not null) DisconnectGrbl("Programmet stängs.");
+        MirrorOnClose();
     }
     private enum Workspace { Design, Cam, Machine }
     private Workspace _workspace = Workspace.Design;

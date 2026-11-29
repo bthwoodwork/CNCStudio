@@ -360,6 +360,135 @@ public sealed class AppStorage
         File.Move(tmp, path, overwrite: true);
     }
 
+    // ---- The computer's own copy of the sync folder ----
+
+    /// <summary>The folders kept as a copy on the computer (not Loggar – each computer writes its own – nor Programversioner).</summary>
+    private static readonly string[] MirroredFolders = { ToolsFolderName, MaterialsFolderName, SettingsFolderName, ProjectsFolderName };
+
+    /// <summary>The computer's own data folder (Dokument\CNC Studio): used when the sync folder cannot be reached.</summary>
+    public string LocalDataFolder => _defaultData;
+
+    /// <summary>Written when a session had to use the computer's folder: its changes are offered to the sync folder later.</summary>
+    private string OfflineMarkPath => Path.Combine(_local, "utan-synkmapp.txt");
+
+    /// <summary>
+    /// Keeps the computer's folder up to date with the sync folder, so that a session without Google Drive starts from
+    /// the latest tools, machines, macros and projects: every file that differs (size or time) is copied from the sync
+    /// folder; nothing is deleted. Not done while changes made without the sync folder are waiting (they would be
+    /// overwritten) – see <see cref="OfflineChanges"/>. Returns how many files were copied.
+    /// </summary>
+    public int MirrorToLocal(bool includeProjects = true, CancellationToken cancel = default)
+    {
+        if (ActiveSyncFolder is not string sync || File.Exists(OfflineMarkPath) || SameFolder(sync, _defaultData)) return 0;
+        int copied = 0;
+        foreach (var sub in MirroredFolders)
+        {
+            if (sub == ProjectsFolderName && !includeProjects) continue;
+            var from = Path.Combine(sync, sub);
+            if (!Directory.Exists(from)) continue;
+            foreach (var file in SafeFiles(from))
+            {
+                if (cancel.IsCancellationRequested) return copied;
+                if (file.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) continue;
+                var target = Path.Combine(_defaultData, sub, Path.GetRelativePath(from, file));
+                try
+                {
+                    if (!Differs(file, target)) continue;
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    File.Copy(file, target, overwrite: true);       // keeps the sync copy's time, so it is not copied again
+                    copied++;
+                }
+                catch (Exception) { /* a file Drive cannot give right now is copied next time */ }
+            }
+        }
+        return copied;
+    }
+
+    /// <summary>This session uses the computer's folder because the sync folder is missing: remember it (once).</summary>
+    public void MarkOfflineSession()
+    {
+        try { if (!File.Exists(OfflineMarkPath)) { Directory.CreateDirectory(_local); WriteAtomic(OfflineMarkPath, DateTime.UtcNow.ToString("O")); } }
+        catch (Exception) { }
+    }
+
+    public bool WasOffline => File.Exists(OfflineMarkPath);
+
+    /// <summary>
+    /// The files (relative paths) changed in the computer's folder while the sync folder was missing and different from
+    /// the sync folder's copy – what a session without Google Drive did. Empty when the sync folder is not active.
+    /// </summary>
+    public IReadOnlyList<string> OfflineChanges()
+    {
+        if (ActiveSyncFolder is not string sync || !File.Exists(OfflineMarkPath)) return Array.Empty<string>();
+        DateTime since;
+        try { since = DateTime.Parse(File.ReadAllText(OfflineMarkPath).Trim(), null, System.Globalization.DateTimeStyles.RoundtripKind).ToUniversalTime().AddSeconds(-2); }
+        catch (Exception) { since = DateTime.MinValue; }
+        var changed = new List<string>();
+        foreach (var sub in MirroredFolders)
+        {
+            var from = Path.Combine(_defaultData, sub);
+            if (!Directory.Exists(from)) continue;
+            foreach (var file in SafeFiles(from))
+            {
+                if (file.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) continue;
+                try
+                {
+                    if (File.GetLastWriteTimeUtc(file) < since) continue;
+                    var rel = Path.Combine(sub, Path.GetRelativePath(from, file));
+                    if (ContentDiffers(file, Path.Combine(sync, rel))) changed.Add(rel);   // by content: an edit can keep size and second
+                }
+                catch (Exception) { }
+            }
+        }
+        return changed;
+    }
+
+    /// <summary>Copies these files (from <see cref="OfflineChanges"/>) from the computer's folder to the sync folder, replacing what is there.</summary>
+    public int CopyToSync(IEnumerable<string> relativePaths)
+    {
+        if (ActiveSyncFolder is not string sync) return 0;
+        int n = 0;
+        foreach (var rel in relativePaths)
+        {
+            var target = Path.Combine(sync, rel);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(Path.Combine(_defaultData, rel), target, overwrite: true);
+            n++;
+        }
+        return n;
+    }
+
+    /// <summary>The changes made without the sync folder are dealt with (copied or let go): mirroring may run again.</summary>
+    public void ClearOfflineMark()
+    {
+        try { File.Delete(OfflineMarkPath); } catch (Exception) { }
+    }
+
+    private static bool Differs(string a, string b)
+    {
+        if (!File.Exists(b)) return true;
+        var fa = new FileInfo(a); var fb = new FileInfo(b);
+        if (fa.Length != fb.Length || Math.Abs((fa.LastWriteTimeUtc - fb.LastWriteTimeUtc).TotalSeconds) > 2) return true;
+        // Same size and (almost) the same time: small files (settings, libraries) are compared by content.
+        return fa.Length < 2_000_000 && ContentDiffers(a, b);
+    }
+
+    private static bool ContentDiffers(string a, string b)
+    {
+        if (!File.Exists(b)) return true;
+        if (new FileInfo(a).Length != new FileInfo(b).Length) return true;
+        return !File.ReadAllBytes(a).AsSpan().SequenceEqual(File.ReadAllBytes(b));
+    }
+
+    private static IEnumerable<string> SafeFiles(string folder)
+    {
+        try { return Directory.GetFiles(folder, "*", SearchOption.AllDirectories); }
+        catch (Exception) { return Array.Empty<string>(); }
+    }
+
+    private static bool SameFolder(string a, string b) =>
+        string.Equals(Path.GetFullPath(a).TrimEnd('\\', '/'), Path.GetFullPath(b).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Writes this computer's settings (settings.json in %APPDATA%\CNCStudio).</summary>
     public void SaveSettings()
     {
