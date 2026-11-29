@@ -5,7 +5,7 @@ Den här filen ligger i repot och följer med via git till alla datorer. Läs de
 ## Läget just nu
 - **Version:** 0.9.85 på `main`. Senast tillkom *Simulera…*: programmet spelas upp i maskinvyn och 3D-vyn utan maskin (`GCodePlayback`, `GCodeHints`, `SimulationWindow`).
 - **Tester:** 773, alla gröna. Bygget har inga varningar.
-- **Senaste fristående bygge:** `Programversioner\CNC Studio 0.9.84` i synkmappen. 0.9.85 är inte publicerad.
+- **Senaste fristående bygge:** `Programversioner\CNC Studio 0.9.85` i synkmappen.
 - **Inte provkört på riktig maskin:** 3D-jobbet "Zelda relief i ek". Det är kontrollerat mot den riktiga maskinens $$ och mot simulerad GRBL (se 0.9.84 i README).
 
 ## Projektet
