@@ -1,4 +1,4 @@
-# CNC Studio – källkod (senaste: 0.9.86)
+# CNC Studio – källkod (senaste: 0.9.87)
 
 ## 0.5.6 – CAM-kontroll av fastspänningar (XY)
 
@@ -265,6 +265,20 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
 **Tester:** 316 tester. Inte testad mot riktig maskin ännu.
 ### Release-bygge
 `powershell -ExecutionPolicy Bypass -File tools\publish.ps1` bygger en fristående `CNC Studio.exe` (ingen .NET-installation behövs) med `Installera.txt` till `<CNC Studio-mappen>\Programversioner\CNC Studio <version>`. CNC Studio-mappen är synkmappen (Arkiv → Synkmapp), annars Dokument\CNC Studio. En befintlig version skrivs aldrig över.
+
+## 0.9.87 – Finfräsning i vinkel
+
+- **Radernas vinkel (°)** finns nu bredvid stegningen för 3D-fräsningens andra fräs (finfräsningen):
+  - 0 går längs X som förut,
+  - 45 går diagonalt,
+  - 90 går längs Y.
+- **Diagonala rader** ger ofta en jämnare yta på kanter och detaljer som går längs X eller Y.
+- **Banan:** finfräsningen är fortfarande ett enda sicksack över hela modellen. Varje rad klipps mot formens rektangel, och steget mellan raderna går längs kanten och följer ytan.
+- **Tester:** 783 (7 nya). De kontrollerar 45°, 90°, 135° och −45°:
+  - banan ligger aldrig under ytan,
+  - banan ligger inom formen,
+  - raderna täcker hela formen,
+  - 0° ger samma bana som förut.
 
 ## 0.9.86 – Demomaskinens bord 70 mm under Z-brytaren
 

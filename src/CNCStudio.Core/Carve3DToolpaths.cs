@@ -12,7 +12,7 @@ namespace CNCStudio.Core;
 /// <item>Roughing (a 3D operation with a second tool): level by level, depth per pass deep, leaving
 /// <see cref="RoughAllowanceMm"/> on the surface; only where there is material left on that level (lifting between).</item>
 /// <item>Finishing (the second tool, usually a ball nose, or the only tool): one zig-zag over the whole model following
-/// the surface, small stepover.</item>
+/// the surface, small stepover; its rows can lie at an angle to X (<see cref="CamOperation.RasterAngleDeg"/>, e.g. 45°).</item>
 /// </list>
 /// Paths have a Z per point (<see cref="ContourPreview.PathZ"/>).
 /// </summary>
@@ -130,7 +130,48 @@ public static class Carve3DToolpaths
         if (finish && op.Kind == CamOperationKind.Carve3DFinish) levels.Add(model.DepthMm);
         else { for (double d = op.DepthPerPass; d < model.DepthMm - 1e-9; d += op.DepthPerPass) levels.Add(d); levels.Add(model.DepthMm); }
 
-        if (finish && levels.Count == 1)
+        double angle = ((op.RasterAngleDeg % 180) + 180) % 180;
+        if (finish && levels.Count == 1 && angle > 1e-6 && angle < 180 - 1e-6)
+        {
+            // One zig-zag over everything with the rows at an angle to X: rows across the rectangle, each clipped to it,
+            // the step between rows along its edge following the surface.
+            double a = angle * Math.PI / 180, c = Math.Cos(a), s = Math.Sin(a);
+            var corners = new[] { (x0, y0), (x1, y0), (x0, y1), (x1, y1) };
+            double vMin = corners.Min(p => -s * p.Item1 + c * p.Item2), vMax = corners.Max(p => -s * p.Item1 + c * p.Item2);
+            var pts = new List<(double, double, double)>();
+            (double X, double Y)? last = null;
+            int row = 0;
+            for (double v = vMin + step / 2; v < vMax; v += step)
+            {
+                // The row's points are v·(−s, c) + t·(c, s); clip t to the rectangle.
+                double tMin = double.MinValue, tMax = double.MaxValue;
+                void Slab(double origin, double dir, double lo, double hi)
+                {
+                    if (Math.Abs(dir) < 1e-12) { if (origin < lo - 1e-9 || origin > hi + 1e-9) { tMin = 1; tMax = 0; } return; }
+                    double t1 = (lo - origin) / dir, t2 = (hi - origin) / dir;
+                    tMin = Math.Max(tMin, Math.Min(t1, t2)); tMax = Math.Min(tMax, Math.Max(t1, t2));
+                }
+                Slab(-s * v, c, x0, x1);
+                Slab(c * v, s, y0, y1);
+                if (tMax - tMin < 1e-6) continue;
+                var ts = new List<double>();
+                for (double t = tMin; t < tMax - 1e-9; t += sample) ts.Add(t);
+                ts.Add(tMax);
+                if (row++ % 2 == 1) ts.Reverse();
+                (double X, double Y) P(double t) => (Math.Clamp(-s * v + c * t, x0, x1), Math.Clamp(c * v + s * t, y0, y1));
+                if (last is { } l)
+                {
+                    var b = P(ts[0]);
+                    double len = Math.Sqrt((b.X - l.X) * (b.X - l.X) + (b.Y - l.Y) * (b.Y - l.Y));
+                    int n = (int)Math.Ceiling(len / sample);
+                    for (int i = 1; i < n; i++) { double x = l.X + (b.X - l.X) * i / n, y = l.Y + (b.Y - l.Y) * i / n; pts.Add((x, y, Tip(x, y) + allowance)); }
+                }
+                foreach (double t in ts) { var p = P(t); pts.Add((p.X, p.Y, Tip(p.X, p.Y) + allowance)); }
+                last = P(ts[^1]);
+            }
+            Add(pts);
+        }
+        else if (finish && levels.Count == 1)
         {
             // One zig-zag over everything, the step between rows following the surface too.
             var pts = new List<(double, double, double)>();

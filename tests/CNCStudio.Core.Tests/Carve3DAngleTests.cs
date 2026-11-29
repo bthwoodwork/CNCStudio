@@ -1,0 +1,91 @@
+using System.Numerics;
+
+namespace CNCStudio.Core.Tests;
+
+/// <summary>3D finishing with its rows at an angle to X (e.g. 45°).</summary>
+public class Carve3DAngleTests
+{
+    private static DesignShape Shape()
+    {
+        var a = new Vector3(0, 0, 0); var b = new Vector3(100, 0, 0); var c = new Vector3(100, 100, 0); var d = new Vector3(0, 100, 0); var top = new Vector3(50, 50, 20);
+        var stl = Stl.Write(new[] { (a, b, top), (b, c, top), (c, d, top), (d, a, top), (a, c, b), (a, d, c) });
+        return new DesignShape { Kind = ShapeKind.Rectangle, X = 20, Y = 20, Width = 60, Height = 40, Model = Model3D.FromStl(stl, "pyramid", 6) };
+    }
+
+    private static CamOperation Finish(DesignShape s, double angle) => CamSecondPass.For(new CamOperation
+    {
+        ShapeId = s.Id, Kind = CamOperationKind.Carve3D, ToolKind = ToolKind.FlatEndMill, ToolDiameter = 6, TotalDepth = 6, DepthPerPass = 2, StepoverPercent = 40,
+        UseTabs = false, SecondToolEnabled = true, SecondToolKind = ToolKind.BallNose, SecondToolDiameter = 3.175, SecondStepoverMm = 0.5, SecondRasterAngleDeg = angle,
+    })!;
+
+    [Theory]
+    [InlineData(45)]
+    [InlineData(90)]
+    [InlineData(135)]
+    [InlineData(-45)]
+    public void Angled_finishing_stays_on_the_surface_and_inside_the_shape(double angle)
+    {
+        var s = Shape();
+        var op = Finish(s, angle);
+        Assert.Equal(angle, op.RasterAngleDeg);
+        var p = Carve3DToolpaths.Generate(s, op, 18);
+        Assert.Single(p.Centerlines);                                // still one zig-zag over everything
+        var map = Heightmap.Build(s);
+        var path = p.Centerlines[0]; var z = p.PathZ[0];
+        for (int i = 0; i < path.Count; i++)
+        {
+            Assert.InRange(path[i].X, s.X - 1e-6, s.X + s.Width + 1e-6);
+            Assert.InRange(path[i].Y, s.Y - 1e-6, s.Y + s.Height + 1e-6);
+            Assert.True(z[i] >= map.At(path[i].X, path[i].Y) - 0.02, $"{path[i]} z {z[i]} below the surface");
+            Assert.True(z[i] <= 1e-9);
+        }
+    }
+
+    [Fact]
+    public void At_45_degrees_the_long_runs_go_diagonally()
+    {
+        var s = Shape();
+        var path = Carve3DToolpaths.Generate(s, Finish(s, 45), 18).Centerlines[0];
+        double diagonal = 0, total = 0;
+        for (int i = 1; i < path.Count; i++)
+        {
+            double dx = path[i].X - path[i - 1].X, dy = path[i].Y - path[i - 1].Y, len = Math.Sqrt(dx * dx + dy * dy);
+            total += len;
+            if (Math.Abs(Math.Abs(dx) - Math.Abs(dy)) < 0.05 * len && dx * dy > 0) diagonal += len;   // along (1, 1) either way
+        }
+        Assert.True(diagonal > 0.8 * total, $"bara {diagonal / total:P0} diagonalt");
+    }
+
+    [Fact]
+    public void The_rows_cover_the_whole_shape()
+    {
+        // Every point of the rectangle is within half a stepover (plus the sampling) of a row point.
+        var s = Shape();
+        var path = Carve3DToolpaths.Generate(s, Finish(s, 45), 18).Centerlines[0];
+        for (double x = s.X + 1; x < s.X + s.Width; x += 3.7)
+            for (double y = s.Y + 1; y < s.Y + s.Height; y += 3.3)
+            {
+                double best = double.MaxValue;
+                for (int i = 1; i < path.Count; i++) best = Math.Min(best, Distance(x, y, path[i - 1], path[i]));
+                Assert.True(best < 0.5, $"({x:0.0}, {y:0.0}) är {best:0.00} mm från närmaste rad");
+            }
+    }
+
+    [Fact]
+    public void Zero_degrees_is_unchanged()
+    {
+        var s = Shape();
+        var a = Carve3DToolpaths.Generate(s, Finish(s, 0), 18).Centerlines[0];
+        var b = Carve3DToolpaths.Generate(s, Finish(s, 180), 18).Centerlines[0];
+        Assert.Equal(a, b);
+        Assert.Equal(s.Y, a[0].Y, 6);                                // first row along X at the shape's edge, as before
+    }
+
+    private static double Distance(double x, double y, CamPoint a, CamPoint b)
+    {
+        double dx = b.X - a.X, dy = b.Y - a.Y, l2 = dx * dx + dy * dy;
+        double t = l2 < 1e-12 ? 0 : Math.Clamp(((x - a.X) * dx + (y - a.Y) * dy) / l2, 0, 1);
+        double px = a.X + t * dx - x, py = a.Y + t * dy - y;
+        return Math.Sqrt(px * px + py * py);
+    }
+}

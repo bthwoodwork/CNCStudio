@@ -73,6 +73,7 @@ public static class CamSecondPass
             StepoverPercent = op.Kind == CamOperationKind.Pocket ? op.StepoverPercent
                 : op.Kind == CamOperationKind.Carve3D ? FinishStepoverMm(op) / op.SecondToolDiameter * 100 : 40,
             Plunge = op.Plunge, RampAngleDeg = op.RampAngleDeg, RampFeedPercent = op.RampFeedPercent, Direction = op.Direction,
+            RasterAngleDeg = kind == CamOperationKind.Carve3DFinish ? op.SecondRasterAngleDeg : 0,
         };
     }
 
