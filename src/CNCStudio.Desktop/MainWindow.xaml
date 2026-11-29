@@ -3,7 +3,7 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="clr-namespace:CNCStudio.Desktop"
  xmlns:ad="https://github.com/Dirkster99/AvalonDock"
- Title="CNC Studio 0.9.94 – verktygslist" Width="1500" Height="930" MinWidth="1060" MinHeight="650"
+ Title="CNC Studio 0.9.95 – verktygslist" Width="1500" Height="930" MinWidth="1060" MinHeight="650"
  KeyDown="Window_KeyDown" PreviewKeyDown="Window_PreviewKeyDown" PreviewKeyUp="Window_PreviewKeyUp" Deactivated="Window_Deactivated" Loaded="Window_Loaded" Closing="MainWindow_Closing"
  Background="#17212C" Foreground="#E8F1FA">
  <Window.Resources>
@@ -503,6 +503,8 @@
              <StackPanel Grid.Column="2"><TextBlock Text="Tjocklek"/><TextBox x:Name="MaterialThicknessBox" Text="18"/></StackPanel>
             </Grid>
             <TextBlock Text="Materialets mått i mm." Foreground="#AFBDD0" FontSize="11" Margin="3,2"/>
+            <CheckBox x:Name="HideStockBox" Content="Dölj materialet i vyn" Margin="3,4,3,2" Checked="HideStock_Changed" Unchecked="HideStock_Changed"
+                      ToolTip="Visar bara ritningen och körbanorna – materialet syns som en streckad kant i 2D och inte alls i 3D. Gäller alla bearbetningar. Bara vyn: inget ändras i projektet."/>
             <TextBlock Text="Materialtyp" Margin="0,6,0,0"/>
             <DockPanel>
               <Button DockPanel.Dock="Right" Content="Material…" Click="ManageMaterials_Click" Padding="8,3" ToolTip="Materialbibliotek: lägg upp material i kategorier"/>

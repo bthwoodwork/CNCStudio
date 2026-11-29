@@ -720,11 +720,20 @@ public partial class View3DPanel : UserControl
         if (hideRuler) Scene.Children.Add(_tableRuler);
     }
 
+    private bool _hideStock;
+
+    /// <summary>Projekt och material → Dölj materialet i vyn: no material, only the toolpaths (whatever the Material list says).</summary>
+    public bool HideStock
+    {
+        get => _hideStock;
+        set { if (_hideStock == value) return; _hideStock = value; Layer_Changed(this, new RoutedEventArgs()); }
+    }
+
     private void Layer_Changed(object sender, RoutedEventArgs e)
     {
         // Checked events fire while the XAML is still loading, before every checkbox exists.
         if (StockMode is null || ShowCuts is null || ShowRapids is null || ShowFixtures is null || Scene is null) return;
-        SetVisible(_stock, StockMode.SelectedIndex != 2);
+        SetVisible(_stock, StockMode.SelectedIndex != 2 && !_hideStock);
         // While a program is loaded its own path replaces the planned cuts (same moves, with progress).
         SetVisible(_cuts, ShowCuts.IsChecked == true && !_jobActive);
         SetVisible(_plunges, ShowCuts.IsChecked == true && !_jobActive);

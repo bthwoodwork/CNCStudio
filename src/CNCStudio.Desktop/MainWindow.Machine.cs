@@ -67,7 +67,7 @@ public partial class MainWindow
         MachineCanvas.Children.Add(_machineGridLayer);
 
         var stock = new Rectangle { Width = _document.MaterialWidth, Height = _document.MaterialHeight,
-            Fill = StockFill,
+            Fill = _hideStockInView ? Brushes.Transparent : StockFill, StrokeDashArray = _hideStockInView ? new DoubleCollection { 5, 4 } : null,
             // Red edge when the material no longer fits the work area (toolpaths are blocked then).
             Stroke = MachineSetupValidation.StockProblem(_document) is null ? CanvasTheme.StockEdge : CanvasTheme.Critical,
             StrokeThickness = (MachineSetupValidation.StockProblem(_document) is null ? 1.2 : 2.5) / _zoom,
@@ -79,7 +79,7 @@ public partial class MainWindow
         {
             var shape = new System.Windows.Shapes.Path { Data = ShapeGeometry(sh),
                 Stroke = CanvasTheme.ShapeStroke, StrokeThickness = 1.1 / _zoom,
-                Fill = CanvasTheme.ShapeFill,
+                Fill = _hideStockInView ? Brushes.Transparent : CanvasTheme.ShapeFill,
                 IsHitTestVisible = false };
             shape.RenderTransform = new TranslateTransform(_document.Stock.X, _document.Stock.Y);
             MachineCanvas.Children.Add(shape);

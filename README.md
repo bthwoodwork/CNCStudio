@@ -1,4 +1,4 @@
-# CNC Studio – källkod (senaste: 0.9.94)
+# CNC Studio – källkod (senaste: 0.9.95)
 
 ## 0.5.6 – CAM-kontroll av fastspänningar (XY)
 
@@ -265,6 +265,14 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
 **Tester:** 316 tester. Inte testad mot riktig maskin ännu.
 ### Release-bygge
 `powershell -ExecutionPolicy Bypass -File tools\publish.ps1` bygger en fristående `CNC Studio.exe` (ingen .NET-installation behövs) med `Installera.txt` till `<CNC Studio-mappen>\Programversioner\CNC Studio <version>`. CNC Studio-mappen är synkmappen (Arkiv → Synkmapp), annars Dokument\CNC Studio. En befintlig version skrivs aldrig över.
+
+## 0.9.95 – Dölj materialet i vyn
+
+- **Dölj materialet i vyn** är en ny kryssruta under *Projekt och material*. Den visar ritningen och körbanorna utan materialet, för alla sorters bearbetning.
+  - **2D (Design och Maskin):** materialet syns bara som en streckad kant, och formerna ritas utan fyllning. Banor under en form, till exempel en 3D-relief eller en ficka, syns då.
+  - **3D:** det simulerade materialet döljs, oavsett vad listan *Material* i 3D-vyn står på.
+  - Det påverkar bara vyn. Inget ändras i projektet, och formerna går fortfarande att klicka på.
+- **Inte provat i appen:** bygget har inga fel eller varningar, men en körande CNC Studio delade autosparningen, så appen startades inte för provning.
 
 ## 0.9.94 – Kryssrutor i Jobb och kraschen vid klick på programrader
 

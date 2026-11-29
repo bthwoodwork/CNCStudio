@@ -880,10 +880,12 @@ public partial class MainWindow : Window
         if (_document.HasMaterial)
         {
             // The machine table around the material (as in the 3D view), the material a solid block on it.
-            DesignCanvas.Background = CanvasTheme.DesignStock;
+            // Dölj materialet i vyn: only a dashed edge, so the toolpaths under it show.
+            DesignCanvas.Background = _hideStockInView ? CanvasTheme.Stock : CanvasTheme.DesignStock;
             AddDesignTable();
             DesignCanvas.Children.Add(new Rectangle { Width = _document.MaterialWidth, Height = _document.MaterialHeight,
-                Fill = CanvasTheme.DesignStock, Stroke = CanvasTheme.DesignStockEdge, StrokeThickness = 1.4 / _zoom, IsHitTestVisible = false });
+                Fill = _hideStockInView ? Brushes.Transparent : CanvasTheme.DesignStock, Stroke = CanvasTheme.DesignStockEdge, StrokeThickness = 1.4 / _zoom,
+                StrokeDashArray = _hideStockInView ? new DoubleCollection { 5, 4 } : null, IsHitTestVisible = false });
             if (_stockSelected) AddStockSelection();
         }
         else
@@ -907,7 +909,7 @@ public partial class MainWindow : Window
             element.Stroke = isSelected ? CanvasTheme.SelectedStroke : CanvasTheme.ShapeStroke;
             element.StrokeThickness = (isSelected ? 1.8 : 1.2) / _zoom;
             element.StrokeLineJoin = PenLineJoin.Round;
-            element.Fill = s.Kind == ShapeKind.VectorPath && s.Contours.Any(c => !c.Closed)
+            element.Fill = _hideStockInView || (s.Kind == ShapeKind.VectorPath && s.Contours.Any(c => !c.Closed))
                 ? Brushes.Transparent : isSelected ? CanvasTheme.SelectedFill : CanvasTheme.ShapeFill;
             element.Tag = s;
             if (s.Kind != ShapeKind.VectorPath)

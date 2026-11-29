@@ -22,6 +22,20 @@ public partial class MainWindow
             : "2D-ritning.";
     }
 
+    /// <summary>Projekt och material → Dölj materialet i vyn: the toolpaths of every operation without the material over
+    /// them – a dashed edge in 2D (Design and Maskin), nothing in 3D. Only the views; the project is not changed.</summary>
+    private bool _hideStockInView;
+
+    private void HideStock_Changed(object sender, RoutedEventArgs e)
+    {
+        _hideStockInView = HideStockBox?.IsChecked == true;
+        if (View3DPanel is not null) View3DPanel.HideStock = _hideStockInView;
+        if (StatusText is not null)
+            StatusText.Text = _hideStockInView ? "Materialet är dolt i vyn – bara ritningen och körbanorna visas." : "Materialet visas i vyn.";
+        Render();
+        if (_machineView && MachineCanvas is not null) RenderMachine(refreshCam: false);
+    }
+
     private void Update3D()
     {
         if (!_show3D || View3DPanel is null) return;
