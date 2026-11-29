@@ -136,6 +136,8 @@ public partial class MainWindow
         // under it. The table is taken once from the work zero the machine has (Z0 = the material's top, or the table
         // without material) and only probing, which measures the material's surface, moves it.
         double thickness = _document.HasMaterial ? _document.MaterialThickness : 0;
+        // The demo machine knows where its table is: no need to infer it from the work zero.
+        if (DemoMachine is { } demo) _tableZReference = demo.TableMPosZ;
         if (_tableZReference is null)
         {
             double? workZ = st.WPos is { Length: >= 3 } w ? w[2] : _lastWco is { Length: >= 3 } wco ? mpos[2] - wco[2] : null;
@@ -148,6 +150,17 @@ public partial class MainWindow
 
     /// <summary>MPos Z of the machine table's surface for the 3D view (null until known; reset when disconnected).</summary>
     private double? _tableZReference;
+
+    /// <summary>
+    /// The demo machine has the project's material lying on its table (70 mm under the Z switch): zeroing Z on the
+    /// material's top, the automatic probe plate and the 3D view then all agree.
+    /// </summary>
+    private void SyncDemoStock()
+    {
+        if (DemoMachine is not { } demo) return;
+        double thickness = _document.HasMaterial ? _document.MaterialThickness : 0;
+        if (Math.Abs(demo.StockThickness - thickness) > 1e-9) demo.StockThickness = thickness;
+    }
 
     /// <summary>Moves the marker on each status report – no redraw of the view.</summary>
     private void UpdateToolMarker()

@@ -344,6 +344,7 @@ public partial class MainWindow
         s.MPos ??= mpos;
         ShowDro(mpos, wpos);
         if (wpos is not null && _runner is not null) UpdateJobPathPosition(wpos);
+        SyncDemoStock();
         UpdateToolMarker();
         Update3DTool();
         UpdateJobStatus(s);

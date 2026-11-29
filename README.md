@@ -1,4 +1,4 @@
-﻿# CNC Studio – källkod (senaste: 0.9.85)
+# CNC Studio – källkod (senaste: 0.9.86)
 
 ## 0.5.6 – CAM-kontroll av fastspänningar (XY)
 
@@ -266,6 +266,18 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
 ### Release-bygge
 `powershell -ExecutionPolicy Bypass -File tools\publish.ps1` bygger en fristående `CNC Studio.exe` (ingen .NET-installation behövs) med `Installera.txt` till `<CNC Studio-mappen>\Programversioner\CNC Studio <version>`. CNC Studio-mappen är synkmappen (Arkiv → Synkmapp), annars Dokument\CNC Studio. En befintlig version skrivs aldrig över.
 
+## 0.9.86 – Demomaskinens bord 70 mm under Z-brytaren
+
+- **Bordet i demomaskinen** ligger nu 70 mm under Z-brytaren: MPos Z −70 efter homing. Tidigare fanns inget bord, så man kunde inte jogga ned och nolla Z på materialytan på ett rimligt ställe.
+- **Materialet ligger på bordet** med projektets tjocklek: 18 mm ek ger materialytan på MPos Z −52. Utan material i projektet är bordet ytan.
+- **Probning:** den automatiska probplattan läggs på materialet, så Z-probning hittar ytan på −52 (med 18 mm).
+- **3D-vyn** använder demomaskinens bord, så fräsen syns på rätt höjd mot materialet och bordet.
+- **Demopanelen** (Maskin → Demomaskinen…) har en ny ruta, *Bord och material*. Den visar:
+  - bordets och materialytans MPos Z,
+  - hur långt fräsens spets står över materialet,
+  - när spetsen nuddar materialet (där nollar du Z),
+  - en varning om spetsen går ned i bordet.
+- **Tester:** 776 (3 nya för bordet, materialet och probningen).
 ## 0.9.85 – Simulering utan maskin
 
 - **Simulera…** i Program-panelen spelar upp det laddade programmet, från projektet eller en G-code-fil, utan att något skickas till maskinen. Maskinvyn och 3D-vyn återanvänds och visar programmet som under en riktig körning:

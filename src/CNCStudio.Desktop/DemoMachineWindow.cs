@@ -26,6 +26,8 @@ public sealed class DemoMachineWindow : Window
     private readonly Border[] _leds = new Border[3];
     private readonly TextBlock[] _switchNotes = new TextBlock[3];
     private readonly TextBlock _position = new() { FontFamily = new FontFamily("Consolas"), Foreground = Ink };
+    private readonly TextBlock _bed = new() { Foreground = Ink, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _tip = new() { FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
     private readonly TextBlock _status = new() { Foreground = Muted, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
     private readonly Button _power;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(200) };
@@ -76,6 +78,7 @@ public sealed class DemoMachineWindow : Window
             new Border { Height = 10 },
             Section("BRYTARE", switches),
             Section("STRÖM", power),
+            Section("BORD OCH MATERIAL", new StackPanel { Children = { _bed, _tip } }),
             Section("GRBL:S POSITION (MPos)", _position),
             _status,
             new WrapPanel { Margin = new Thickness(0, 10, 0, 0), Children = { close, topmost } },
@@ -116,6 +119,8 @@ public sealed class DemoMachineWindow : Window
             foreach (var l in _leds) l.Background = Off;
             foreach (var n in _switchNotes) n.Text = "";
             _position.Text = "–";
+            _bed.Text = $"Bordet ligger {SimulatedGrbl.TableBelowZSwitchMm:0} mm under Z-brytaren (MPos Z {SimulatedGrbl.DefaultTableMPosZ:0}). Materialet ligger på bordet med projektets tjocklek.";
+            _tip.Text = "";
             return;
         }
         var s = sim.Snapshot();
@@ -137,6 +142,14 @@ public sealed class DemoMachineWindow : Window
         finally { _syncing = false; }
         string F(double v) => v.ToString("0.000", CultureInfo.InvariantCulture).PadLeft(9);
         _position.Text = $"X{F(s.MPos[0])}   Y{F(s.MPos[1])}   Z{F(s.MPos[2])}" + (s.Pins.Length > 0 ? $"   Pn:{s.Pins}" : "");
+        string Mm(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+        double thickness = s.StockTopMPosZ - s.TableMPosZ;
+        _bed.Text = $"Bordet: MPos Z {Mm(s.TableMPosZ)} ({Mm(-s.TableMPosZ)} mm under Z-brytaren)." +
+                    (thickness > 1e-6 ? $"  Materialets ovansida: MPos Z {Mm(s.StockTopMPosZ)} ({Mm(thickness)} mm, från projektet)." : "  Inget material (projektet har inget).");
+        if (!s.Homed) { _tip.Text = "Homa för att se var fräsens spets är mot bordet."; _tip.Foreground = Muted; }
+        else if (s.ToolInTable) { _tip.Text = $"Fräsens spets är {Mm(s.TableMPosZ - s.ToolTipMPosZ)} mm ned i bordet!"; _tip.Foreground = On; }
+        else if (s.ToolInStock) { _tip.Text = $"Fräsens spets nuddar materialet – {Mm(s.StockTopMPosZ - s.ToolTipMPosZ)} mm ned i det. Här är materialytan om spetsen står på 0."; _tip.Foreground = Warn; }
+        else { _tip.Text = $"Fräsens spets står {Mm(s.ToolTipMPosZ - Math.Max(s.StockTopMPosZ, s.TableMPosZ))} mm över {(thickness > 1e-6 ? "materialet" : "bordet")}. Jogga ned tills den nuddar och nolla Z där."; _tip.Foreground = Soft; }
     }
 
     private static Border Section(string title, UIElement content) => new()

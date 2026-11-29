@@ -25,6 +25,8 @@ När du ansluter jämförs maskinens $$ med den valda maskinens profil. Bara om 
 
 Utan maskin kan du öva med porten **DEMO (simulerad maskin)** – den beter sig som en riktig GRBL, med brytare, probplatta och till och med strömavbrott. Demomaskinen är en X-Carve 500: 500 × 500 mm arbetsyta och 100 mm Z, med hemhörnet fram till vänster. Under **Maskin → Demomaskinen – brytare och ström…** trycker du demomaskinens X-, Y- och Z-brytare för hand och slår av och på strömmen. En brytare som ändras ger larm (ALARM:1) när hårda gränser är på, och då behövs Återställ. Efter ett strömavbrott räknar maskinen från 0 och är låst tills homing.
 
+Demomaskinens bord ligger 70 mm under Z-brytaren (MPos Z −70 efter homing), och materialet ligger på bordet med projektets tjocklek. Med 18 mm material är materialytan alltså på MPos Z −52. Rutan *Bord och material* i demopanelen visar hur långt fräsens spets står över materialet. Jogga ned tills panelen säger att spetsen nuddar materialet och nolla Z där, eller proba med den automatiska probplattan. Sedan kan du köra eller simulera programmet som på den riktiga maskinen.
+
 ## Arbetsgången i korthet
 
 1. **Material:** ange bredd, höjd och tjocklek under *Projekt och material* och klicka *Lägg till material*.

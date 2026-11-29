@@ -12,8 +12,18 @@ namespace CNCStudio.Core.Grbl;
 /// <summary>What the demo machine panel shows: the "real" carriage position next to what GRBL reports.</summary>
 /// <param name="Switches">Per axis X, Y, Z: the switch is closed – pressed by hand or the carriage is on it (before $5 inversion).</param>
 /// <param name="PressedByHand">Per axis: held down by hand from the demo machine panel.</param>
+/// <param name="TableMPosZ">MPos Z of the table's surface (where the tool tip touches it).</param>
+/// <param name="StockTopMPosZ">MPos Z of the material's top (the table plus the material's thickness).</param>
+/// <param name="ToolTipMPosZ">Where the tool tip physically is (MPos Z when nothing has been lost).</param>
 public sealed record SimSnapshot(string State, bool Homed, double[] MPos, double[] Physical, double[] PhysicalTravel,
-    string Pins, double Feed, double Spindle, int QueuedBlocks, bool CriticalAlarm, bool[] Switches, bool[] PressedByHand);
+    string Pins, double Feed, double Spindle, int QueuedBlocks, bool CriticalAlarm, bool[] Switches, bool[] PressedByHand,
+    double TableMPosZ = SimulatedGrbl.DefaultTableMPosZ, double StockTopMPosZ = SimulatedGrbl.DefaultTableMPosZ, double ToolTipMPosZ = 0)
+{
+    /// <summary>The tool tip is at or below the material's top (touching or in it).</summary>
+    public bool ToolInStock => ToolTipMPosZ <= StockTopMPosZ + 1e-6 && StockTopMPosZ > TableMPosZ + 1e-6;
+    /// <summary>The tool tip has gone down into the table.</summary>
+    public bool ToolInTable => ToolTipMPosZ < TableMPosZ - 1e-6;
+}
 
 /// <summary>
 /// A simulated GRBL 1.1 controller on a demo machine with X-Carve 750 properties (750 × 750 × 65 mm,
@@ -192,8 +202,17 @@ public sealed class SimulatedGrbl : IGrblTransport
     public SimProbePlate? ProbePlate { get; set; }
     /// <summary>Radius of the tool in the spindle (side probing touches with the flank).</summary>
     public double ProbeToolRadius { get; set; } = 3.175 / 2;
-    /// <summary>For the automatic plate: machine Z of the stock top, plate thickness, how far the tool is in from the plate's outer edges, plate size.</summary>
-    public double StockTopMPosZ { get; set; } = -45;
+    /// <summary>
+    /// The table's surface in MPos Z: the Z switch sits <see cref="TableBelowZSwitchMm"/> above it, like the real machine
+    /// with its tool in. Zeroing on the material, probing and the 3D view all measure from here.
+    /// </summary>
+    public const double TableBelowZSwitchMm = 70, DefaultTableMPosZ = -TableBelowZSwitchMm;
+    public double TableMPosZ { get; set; } = DefaultTableMPosZ;
+    /// <summary>The material lying on the table (mm); 0 = none. CNC Studio sets it from the project.</summary>
+    public double StockThickness { get; set; }
+    /// <summary>Machine Z of the material's top: the table plus the material. The automatic probe plate lies on it.</summary>
+    public double StockTopMPosZ => TableMPosZ + Math.Max(0, StockThickness);
+    /// <summary>For the automatic plate: plate thickness, how far the tool is in from the plate's outer edges, plate size.</summary>
     public double AutoPlateThickness { get; set; } = 15;
     public double AutoPlateInset { get; set; } = 10;
     public double AutoPlateSize { get; set; } = 60;
@@ -288,7 +307,8 @@ public sealed class SimulatedGrbl : IGrblTransport
         lock (_sync)
             return new SimSnapshot(StateText(), _homed, (double[])_pos.Clone(), (double[])_phys.Clone(),
                 (double[])_physTravel.Clone(), PinText(), _currentFeed, _spindle, _queue.Count, _critical,
-                Enumerable.Range(0, 3).Select(SwitchTriggered).ToArray(), (bool[])_pressedByHand.Clone());
+                Enumerable.Range(0, 3).Select(SwitchTriggered).ToArray(), (bool[])_pressedByHand.Clone(),
+                TableMPosZ, StockTopMPosZ, _phys[2]);   // Z: the switch is at physical 0, which homing makes MPos 0
     }
 
     /// <summary>Presses or releases a limit switch by hand (for the switch test).</summary>
