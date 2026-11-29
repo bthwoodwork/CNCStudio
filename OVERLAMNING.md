@@ -3,9 +3,9 @@
 Den här filen ligger i repot och följer med via git till alla datorer. Läs den först i en ny session. **Uppdatera den i samma commit som varje ändring**, så att den alltid stämmer med `main`.
 
 ## Läget just nu
-- **Version:** 0.9.92 på `main`. Senast tillkom att Fräsning visar vilken del av operationen en trädrad i Jobb är (`ShowCamPart` i `MainWindow.CamTree.cs`: etikett + markerad andra fräs/fasning). Före det (0.9.91) rättades en krasch (stack overflow): `SyncTreeSelection` i `MainWindow.CamTree.cs` markerade alla trädrader för samma form (3D grov + fin), och raderna tog fokus från varandra. Nu markeras bara en rad. IME-avstängningen från 0.9.90 är borttagen (fel gissning). Stackspår syns om felsökningsversionen startas med stderr omdirigerad; publicerade versioner lämnar en dump i `%LOCALAPPDATA%\CrashDumps`.
-- **Tester:** 798, alla gröna. Bygget har inga varningar.
-- **Senaste fristående bygge:** `Programversioner\CNC Studio 0.9.92` i synkmappen.
+- **Version:** 0.9.93 på `main`. Senast rättades att körbanorna inte räknades om när vinkeln (eller grovfräsningens tillägg, planfräsningens överhäng/riktning) ändrades: de saknades i `CamPlanner.Fingerprint`. **Ny inställning på `CamOperation` som påverkar banan måste in i `Fingerprint`.** Före det (0.9.92) tillkom att Fräsning visar vilken del av operationen en trädrad i Jobb är (`ShowCamPart` i `MainWindow.CamTree.cs`: etikett + markerad andra fräs/fasning). Före det (0.9.91) rättades en krasch (stack overflow): `SyncTreeSelection` i `MainWindow.CamTree.cs` markerade alla trädrader för samma form (3D grov + fin), och raderna tog fokus från varandra. Nu markeras bara en rad. IME-avstängningen från 0.9.90 är borttagen (fel gissning). Stackspår syns om felsökningsversionen startas med stderr omdirigerad; publicerade versioner lämnar en dump i `%LOCALAPPDATA%\CrashDumps`.
+- **Tester:** 801, alla gröna. Bygget har inga varningar.
+- **Senaste fristående bygge:** `Programversioner\CNC Studio 0.9.92` i synkmappen. 0.9.93 är inte publicerad.
 - **Inte provkört på riktig maskin:** 3D-jobbet "Zelda relief i ek". Det är kontrollerat mot den riktiga maskinens $$ och mot simulerad GRBL (se 0.9.84 i README).
 
 ## Projektet

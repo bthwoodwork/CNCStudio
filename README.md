@@ -1,4 +1,4 @@
-# CNC Studio – källkod (senaste: 0.9.92)
+# CNC Studio – källkod (senaste: 0.9.93)
 
 ## 0.5.6 – CAM-kontroll av fastspänningar (XY)
 
@@ -265,6 +265,20 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
 **Tester:** 316 tester. Inte testad mot riktig maskin ännu.
 ### Release-bygge
 `powershell -ExecutionPolicy Bypass -File tools\publish.ps1` bygger en fristående `CNC Studio.exe` (ingen .NET-installation behövs) med `Installera.txt` till `<CNC Studio-mappen>\Programversioner\CNC Studio <version>`. CNC Studio-mappen är synkmappen (Arkiv → Synkmapp), annars Dokument\CNC Studio. En befintlig version skrivs aldrig över.
+
+## 0.9.93 – Körbanorna räknas om varje gång vinkeln ändras
+
+- **Felet:** när man ändrade *Radernas vinkel* en andra gång och klickade *Spara CAM* ritades körbanorna inte om.
+- **Orsak:** cachen för körbanor jämför ett "fingeravtryck" av inställningarna. Vinkeln saknades i fingeravtrycket, så de gamla körbanorna användes igen. Den första ändringen räknades om bara för att något annat ändrades samtidigt.
+- **Samma fel fanns för:**
+  - *Grovfräsningen sparar (mm)*,
+  - planfräsningens *Ut förbi kanten*,
+  - planfräsningens *Rader längs*.
+- **Rättning:** alla fyra finns nu med i fingeravtrycket.
+- **Tester:** 801, varav 3 nya. De kontrollerar med en planerare som behåller sin cache, som i appen:
+  - vinkeln 0 → 45 → 30 → 45 → 90 → 0 ger varje gång samma banor som en ny beräkning,
+  - grovfräsningens tillägg räknas om,
+  - planfräsningens rader räknas om.
 
 ## 0.9.92 – Fräsning visar vilken del av operationen du klickat på
 

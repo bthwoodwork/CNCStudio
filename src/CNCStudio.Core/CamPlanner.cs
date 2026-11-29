@@ -402,6 +402,7 @@ public sealed class CamPlanner
             op.Kind, R(op.ToolDiameter), R(op.ToolAngleDeg), op.ToolKind, R(op.InlayStartDepthMm), R(op.InlayClearanceMm), R(op.TotalDepth), R(op.DepthPerPass), op.UseTabs,
             op.TabCount, R(op.TabWidth), R(op.TabHeight), R(op.StepoverPercent), op.Direction, op.Dogbones, R(op.ChamferWidthMm), R(op.OnionSkinMm), R(thickness),
             op.SecondToolEnabled, R(op.SecondToolDiameter), op.SecondToolKind, R(op.SecondToolAngleDeg), op.SecondStepoverMm is double ss ? R(ss) : "",
+            R(op.RasterAngleDeg), R(op.RoughAllowanceMm), R(op.FaceOverhangMm), op.FaceAlongY,
             shape.Model is { } model ? model.Hash + "/" + R(model.DepthMm) + "/" + model.Quarter : "",
             op.Parent is null ? "" : "parent:" + Fingerprint(shape, op.Parent, thickness));
     }
