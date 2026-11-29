@@ -1,4 +1,4 @@
-# CNC Studio – källkod (senaste: 0.9.87)
+# CNC Studio – källkod (senaste: 0.9.88)
 
 ## 0.5.6 – CAM-kontroll av fastspänningar (XY)
 
@@ -265,6 +265,19 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
 **Tester:** 316 tester. Inte testad mot riktig maskin ännu.
 ### Release-bygge
 `powershell -ExecutionPolicy Bypass -File tools\publish.ps1` bygger en fristående `CNC Studio.exe` (ingen .NET-installation behövs) med `Installera.txt` till `<CNC Studio-mappen>\Programversioner\CNC Studio <version>`. CNC Studio-mappen är synkmappen (Arkiv → Synkmapp), annars Dokument\CNC Studio. En befintlig version skrivs aldrig över.
+
+## 0.9.88 – Radernas vinkel gäller hela 3D-fräsningen
+
+- **Radernas vinkel (°)** sitter nu under stegningen för 3D-fräsningen, inte på den andra fräsen. Vinkeln gäller banorna för operationen:
+  - grovfräsningen,
+  - finfräsningen med den andra fräsen,
+  - en 3D-fräsning med bara en fräs.
+- **Grovfräsningen** kan också gå i vinkel. Rutnätet vrids med raderna, så nivåerna, tillägget på 0,5 mm och de korta länkarna strax över materialet fungerar som längs X.
+- **Kontrollerat på Zelda-jobbet med 45°:** inga kritiska fynd, och grov- och finfräsningen går båda diagonalt. Grovfräsningen får fler och kortare banor (1 097 i stället för 884).
+- **Tester:** 789. Nya tester:
+  - grovfräsning i 30°, 45° och 90° lämnar tillägget, håller sig inom formen och går i vinkeln,
+  - 0° ger samma banor som förut,
+  - länkkontrollen mot materialet som finns kvar körs också med 45° och 30°.
 
 ## 0.9.87 – Finfräsning i vinkel
 

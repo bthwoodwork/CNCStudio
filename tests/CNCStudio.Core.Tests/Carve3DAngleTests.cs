@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace CNCStudio.Core.Tests;
 
-/// <summary>3D finishing with its rows at an angle to X (e.g. 45°).</summary>
+/// <summary>3D carving with its rows at an angle to X (e.g. 45°): roughing and finishing alike.</summary>
 public class Carve3DAngleTests
 {
     private static DesignShape Shape()
@@ -15,7 +15,7 @@ public class Carve3DAngleTests
     private static CamOperation Finish(DesignShape s, double angle) => CamSecondPass.For(new CamOperation
     {
         ShapeId = s.Id, Kind = CamOperationKind.Carve3D, ToolKind = ToolKind.FlatEndMill, ToolDiameter = 6, TotalDepth = 6, DepthPerPass = 2, StepoverPercent = 40,
-        UseTabs = false, SecondToolEnabled = true, SecondToolKind = ToolKind.BallNose, SecondToolDiameter = 3.175, SecondStepoverMm = 0.5, SecondRasterAngleDeg = angle,
+        UseTabs = false, SecondToolEnabled = true, SecondToolKind = ToolKind.BallNose, SecondToolDiameter = 3.175, SecondStepoverMm = 0.5, RasterAngleDeg = angle,
     })!;
 
     [Theory]
@@ -79,6 +79,52 @@ public class Carve3DAngleTests
         var b = Carve3DToolpaths.Generate(s, Finish(s, 180), 18).Centerlines[0];
         Assert.Equal(a, b);
         Assert.Equal(s.Y, a[0].Y, 6);                                // first row along X at the shape's edge, as before
+    }
+
+    private static CamOperation Rough(DesignShape s, double angle) => new()
+    {
+        ShapeId = s.Id, Kind = CamOperationKind.Carve3D, ToolKind = ToolKind.FlatEndMill, ToolDiameter = 6, TotalDepth = 6, DepthPerPass = 2, StepoverPercent = 40,
+        UseTabs = false, SecondToolEnabled = true, SecondToolKind = ToolKind.BallNose, SecondToolDiameter = 3.175, RasterAngleDeg = angle,
+    };
+
+    [Theory]
+    [InlineData(45)]
+    [InlineData(90)]
+    [InlineData(30)]
+    public void Angled_roughing_leaves_the_allowance_stays_inside_and_runs_at_the_angle(double angle)
+    {
+        var s = Shape();
+        var p = Carve3DToolpaths.Generate(s, Rough(s, angle), 18);
+        Assert.Equal(new[] { 2.0, 4.0, 6.0 }, p.PassDepths);
+        var map = Heightmap.Build(s);
+        double a = angle * Math.PI / 180, along = 0, total = 0;
+        for (int k = 0; k < p.Centerlines.Count; k++)
+            for (int i = 0; i < p.Centerlines[k].Count; i++)
+            {
+                var q = p.Centerlines[k][i];
+                Assert.InRange(q.X, s.X - 1e-6, s.X + s.Width + 1e-6);
+                Assert.InRange(q.Y, s.Y - 1e-6, s.Y + s.Height + 1e-6);
+                Assert.True(p.PathZ[k][i] >= map.At(q.X, q.Y) + Carve3DToolpaths.RoughAllowanceMm - 0.02, $"{q} z {p.PathZ[k][i]}");
+                if (i == 0) continue;
+                var o = p.Centerlines[k][i - 1];
+                double dx = q.X - o.X, dy = q.Y - o.Y, len = Math.Sqrt(dx * dx + dy * dy);
+                total += len;
+                if (Math.Abs(dx * Math.Sin(a) - dy * Math.Cos(a)) < 0.02 * len + 1e-9) along += len;   // parallel to (cos a, sin a)
+            }
+        Assert.True(along > 0.95 * total, $"bara {along / total:P0} i {angle}°");
+        // Reaches about as deep as along X (the deepest spots are at the edge, where the rows land differently).
+        double deepest0 = Carve3DToolpaths.Generate(s, Rough(s, 0), 18).PathZ.SelectMany(z => z).Min();
+        Assert.InRange(p.PathZ.SelectMany(z => z).Min(), deepest0 - 1, deepest0 + 1);
+    }
+
+    [Fact]
+    public void Roughing_at_zero_degrees_is_unchanged()
+    {
+        var s = Shape();
+        var a = Carve3DToolpaths.Generate(s, Rough(s, 0), 18);
+        var b = Carve3DToolpaths.Generate(s, Rough(s, 180), 18);
+        Assert.Equal(a.Centerlines.SelectMany(x => x), b.Centerlines.SelectMany(x => x));
+        Assert.All(a.Centerlines.SelectMany(x => x.Zip(x.Skip(1))), seg => Assert.Equal(seg.First.Y, seg.Second.Y, 9));   // runs along X
     }
 
     private static double Distance(double x, double y, CamPoint a, CamPoint b)

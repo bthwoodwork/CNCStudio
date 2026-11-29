@@ -158,9 +158,7 @@ public sealed class CamOperation
     public double SecondToolAngleDeg { get; set; } = 10;
     /// <summary>3D finishing: the distance between its rows in mm. Null = the default share of the second tool's diameter (<see cref="CamSecondPass.DefaultFinishStepoverMm"/>).</summary>
     public double? SecondStepoverMm { get; set; }
-    /// <summary>3D finishing: the rows' direction in degrees from X (0 = along X, 45 = diagonal, 90 = along Y).</summary>
-    public double SecondRasterAngleDeg { get; set; }
-    /// <summary>3D finishing pass: its rows' direction in degrees from X (copied from <see cref="SecondRasterAngleDeg"/>).</summary>
+    /// <summary>3D carving: the rows' direction in degrees from X (0 = along X, 45 = diagonal, 90 = along Y), for roughing and finishing alike.</summary>
     public double RasterAngleDeg { get; set; }
 
     /// <summary>The second tool's pass only: the operation it was made from (never saved).</summary>

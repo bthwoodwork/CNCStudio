@@ -19,7 +19,7 @@ public class Carve3DLinkTests
         return new DesignShape { Kind = ShapeKind.Rectangle, X = 20, Y = 20, Width = 100, Height = 50, Model = Model3D.FromStl(Stl.Write(t), "twin", 9) };
     }
 
-    private static (CncDocument Doc, CamReport Report) Chain(double stepover = 40)
+    private static (CncDocument Doc, CamReport Report) Chain(double stepover = 40, double angle = 0)
     {
         var s = Twin();
         var doc = new CncDocument { Name = "Twin" };
@@ -28,7 +28,7 @@ public class Carve3DLinkTests
         doc.CamOperations.Add(new CamOperation
         {
             ShapeId = s.Id, Kind = CamOperationKind.Carve3D, ToolName = "6 mm", ToolKind = ToolKind.FlatEndMill, ToolDiameter = 6,
-            TotalDepth = 9, DepthPerPass = 3, StepoverPercent = stepover, UseTabs = false, FeedRate = 1500, PlungeRate = 400,
+            TotalDepth = 9, DepthPerPass = 3, StepoverPercent = stepover, RasterAngleDeg = angle, UseTabs = false, FeedRate = 1500, PlungeRate = 400,
             SecondToolEnabled = true, SecondToolName = "Konisk", SecondToolKind = ToolKind.TaperedBallNose, SecondToolDiameter = 0.8,
             SecondToolAngleDeg = 11, SecondDepthPerPass = 9, SecondStepoverMm = 0.5, SecondFeedRate = 1500, SecondPlungeRate = 400,
         });
@@ -60,11 +60,13 @@ public class Carve3DLinkTests
     /// passes above the material that is really left at that moment.
     /// </summary>
     [Theory]
-    [InlineData(40)]
-    [InlineData(90)]   // the widest allowed stepover: rows 5.4 mm apart with a 6 mm tool
-    public void Every_short_link_clears_the_material_left_at_that_moment(double stepover)
+    [InlineData(40, 0)]
+    [InlineData(90, 0)]   // the widest allowed stepover: rows 5.4 mm apart with a 6 mm tool
+    [InlineData(40, 45)]  // rows at an angle to X
+    [InlineData(90, 30)]
+    public void Every_short_link_clears_the_material_left_at_that_moment(double stepover, double angle)
     {
-        var (doc, report) = Chain(stepover);
+        var (doc, report) = Chain(stepover, angle);
         var rough = report.Operations[0];
         var preview = rough.Preview!;
         const double cell = 0.25, r = 3.0;

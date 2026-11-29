@@ -3,7 +3,7 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="clr-namespace:CNCStudio.Desktop"
  xmlns:ad="https://github.com/Dirkster99/AvalonDock"
- Title="CNC Studio 0.9.87 – verktygslist" Width="1500" Height="930" MinWidth="1060" MinHeight="650"
+ Title="CNC Studio 0.9.88 – verktygslist" Width="1500" Height="930" MinWidth="1060" MinHeight="650"
  KeyDown="Window_KeyDown" PreviewKeyDown="Window_PreviewKeyDown" PreviewKeyUp="Window_PreviewKeyUp" Deactivated="Window_Deactivated" Loaded="Window_Loaded" Closing="MainWindow_Closing"
  Background="#17212C" Foreground="#E8F1FA">
  <Window.Resources>
@@ -674,6 +674,8 @@
                 <StackPanel x:Name="PocketSettingsPanel" Margin="0,6,0,0" Visibility="Collapsed">
                   <TextBlock x:Name="CamStepoverLabel" Text="Stegning (% av fräsdiametern)" Style="{StaticResource FieldLabel}"/>
                   <TextBox x:Name="CamStepover" Text="40" TextChanged="CamInput_Changed" ToolTip="Avstånd mellan varven i fickan. 30–50 % är vanligt i trä. Fickan fräses inifrån och ut, ett djup i taget; sista varvet följer väggen."/>
+                  <StackPanel x:Name="CamRasterAnglePanel" Visibility="Collapsed"><TextBlock Text="Radernas vinkel (°)" Style="{StaticResource FieldLabel}"/><TextBox x:Name="CamRasterAngle" Text="0" TextChanged="CamInput_Changed"
+                      ToolTip="Riktningen på banornas rader mot X-axeln, för både grovfräsning och finfräsning: 0 = längs X, 45 = diagonalt, 90 = längs Y. 45° ger ofta jämnare yta på kanter som går längs X eller Y."/></StackPanel>
                 </StackPanel>
                 <Grid x:Name="FaceSettingsPanel" Margin="0,6,0,0" Visibility="Collapsed">
                   <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -695,8 +697,6 @@
                       <StackPanel Grid.Column="1" x:Name="CamSecondStepoverPanel" Visibility="Collapsed"><TextBlock Text="Stegning (mm)" Style="{StaticResource FieldLabel}"/><TextBox x:Name="CamSecondStepover" Text="0.16" TextChanged="CamInput_Changed"
                           ToolTip="Avståndet mellan finfräsningens rader. Mindre ger jämnare yta men längre tid. Tumregel för kulfräs: 5–25 % av kulans diameter."/></StackPanel>
                     </Grid>
-                    <StackPanel x:Name="CamSecondAnglePanel" Visibility="Collapsed"><TextBlock Text="Radernas vinkel (°)" Style="{StaticResource FieldLabel}"/><TextBox x:Name="CamSecondAngle" Text="0" TextChanged="CamInput_Changed"
-                        ToolTip="Riktningen på finfräsningens rader mot X-axeln: 0 = längs X, 45 = diagonalt, 90 = längs Y. 45° ger ofta jämnare yta på kanter som går längs X eller Y."/></StackPanel>
                     <TextBlock x:Name="CamSecondHint" Text="" TextWrapping="Wrap" FontSize="10.5" Foreground="#8CA3BA" Margin="3,2,3,0"/>
                   </StackPanel>
                 </StackPanel>

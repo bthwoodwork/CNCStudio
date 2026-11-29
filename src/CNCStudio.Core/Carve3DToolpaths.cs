@@ -5,14 +5,14 @@ using System.Linq;
 namespace CNCStudio.Core;
 
 /// <summary>
-/// 3D-fräsning från STL: raster passes along X over the model's height map, the tool's
+/// 3D-fräsning från STL: raster passes along X (or at <see cref="CamOperation.RasterAngleDeg"/> to it) over the model's height map, the tool's
 /// tip always at the height where its flat or round end just touches the surface (no gouging). Material outside the
 /// shape counts as untouched, so the tool never cuts outside it (its edge gets the tool's radius).
 /// <list type="bullet">
 /// <item>Roughing (a 3D operation with a second tool): level by level, depth per pass deep, leaving
 /// <see cref="RoughAllowanceMm"/> on the surface; only where there is material left on that level (lifting between).</item>
 /// <item>Finishing (the second tool, usually a ball nose, or the only tool): one zig-zag over the whole model following
-/// the surface, small stepover; its rows can lie at an angle to X (<see cref="CamOperation.RasterAngleDeg"/>, e.g. 45°).</item>
+/// the surface, small stepover.</item>
 /// </list>
 /// Paths have a Z per point (<see cref="ContourPreview.PathZ"/>).
 /// </summary>
@@ -63,13 +63,22 @@ public static class Carve3DToolpaths
         }
 
         double x0 = shape.X, x1 = shape.X + shape.Width, y0 = shape.Y, y1 = shape.Y + shape.Height;
+        // The rows' direction: (c, s) from X. The grid is in the turned frame – u along the rows, v across them – and covers
+        // the shape's rectangle; at 0° u = x and v = y. Grid points outside the rectangle meet untouched material (never cut).
+        double angle = ((op.RasterAngleDeg % 180) + 180) % 180;
+        if (angle < 1e-6 || angle > 180 - 1e-6) angle = 0;
+        double c = angle == 0 ? 1 : Math.Cos(angle * Math.PI / 180), s = angle == 0 ? 0 : Math.Sin(angle * Math.PI / 180);
+        var corners = new[] { (X: x0, Y: y0), (X: x1, Y: y0), (X: x0, Y: y1), (X: x1, Y: y1) };
+        double u0 = corners.Min(p => c * p.X + s * p.Y), u1 = corners.Max(p => c * p.X + s * p.Y);
+        double v0 = corners.Min(p => -s * p.X + c * p.Y), v1 = corners.Max(p => -s * p.X + c * p.Y);
+        (double X, double Y) At(double u, double v) => angle == 0 ? (u, v) : (c * u - s * v, s * u + c * v);
         var rows = new List<double>();
-        for (double y = y0; y < y1 + 1e-9; y += step) rows.Add(Math.Min(y, y1));
-        if (rows[^1] < y1 - 1e-6) rows.Add(y1);
+        for (double v = v0; v < v1 + 1e-9; v += step) rows.Add(Math.Min(v, v1));
+        if (rows[^1] < v1 - 1e-6) rows.Add(v1);
         var xs = new List<double>();
-        for (double x = x0; x < x1 + 1e-9; x += sample) xs.Add(Math.Min(x, x1));
-        if (xs[^1] < x1 - 1e-6) xs.Add(x1);
-        var tips = rows.Select(y => xs.Select(x => Tip(x, y)).ToArray()).ToList();
+        for (double u = u0; u < u1 + 1e-9; u += sample) xs.Add(Math.Min(u, u1));
+        if (xs[^1] < u1 - 1e-6) xs.Add(u1);
+        var tips = rows.Select(v => xs.Select(u => { var q = At(u, v); return Tip(q.X, q.Y); }).ToArray()).ToList();
 
         var paths = new List<IReadOnlyList<CamPoint>>();
         var zs = new List<IReadOnlyList<double>>();
@@ -106,8 +115,8 @@ public static class Carve3DToolpaths
             for (int t = 0; t <= n; t++)
             {
                 double x = a.X + (b.X - a.X) * t / n, y = a.Y + (b.Y - a.Y) * t / n;
-                int i = Math.Clamp((int)Math.Round((x - x0) / sample), 0, xs.Count - 1);
-                int k = Math.Clamp((int)Math.Round((y - y0) / step), 0, rows.Count - 1);
+                int i = Math.Clamp((int)Math.Round((c * x + s * y - u0) / sample), 0, xs.Count - 1);
+                int k = Math.Clamp((int)Math.Round((-s * x + c * y - v0) / step), 0, rows.Count - 1);
                 top = Math.Max(top, bound[k][i]);
             }
             return Math.Min(0, top + scallop);
@@ -130,14 +139,11 @@ public static class Carve3DToolpaths
         if (finish && op.Kind == CamOperationKind.Carve3DFinish) levels.Add(model.DepthMm);
         else { for (double d = op.DepthPerPass; d < model.DepthMm - 1e-9; d += op.DepthPerPass) levels.Add(d); levels.Add(model.DepthMm); }
 
-        double angle = ((op.RasterAngleDeg % 180) + 180) % 180;
-        if (finish && levels.Count == 1 && angle > 1e-6 && angle < 180 - 1e-6)
+        if (finish && levels.Count == 1 && angle != 0)
         {
             // One zig-zag over everything with the rows at an angle to X: rows across the rectangle, each clipped to it,
             // the step between rows along its edge following the surface.
-            double a = angle * Math.PI / 180, c = Math.Cos(a), s = Math.Sin(a);
-            var corners = new[] { (x0, y0), (x1, y0), (x0, y1), (x1, y1) };
-            double vMin = corners.Min(p => -s * p.Item1 + c * p.Item2), vMax = corners.Max(p => -s * p.Item1 + c * p.Item2);
+            double vMin = v0, vMax = v1;
             var pts = new List<(double, double, double)>();
             (double X, double Y)? last = null;
             int row = 0;
@@ -201,7 +207,7 @@ public static class Carve3DToolpaths
                     foreach (int i in idx)
                     {
                         double z = Math.Max(floor, tips[k][i] + allowance);
-                        if (z < -previous - 1e-6) run.Add((xs[i], rows[k], z));
+                        if (z < -previous - 1e-6) { var q = At(xs[i], rows[k]); run.Add((q.X, q.Y, z)); }
                         else if (run.Count > 0) { Add(run, link: true); run = new(); }
                     }
                     Add(run, link: true);
