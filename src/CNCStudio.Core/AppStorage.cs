@@ -130,8 +130,35 @@ public sealed class AppStorage
     /// <summary>Autospara: the copy of a project with unsaved changes, on this computer only.</summary>
     public string AutosaveFolder => Path.Combine(_local, "Autospar");
 
-    /// <summary>The sync folder if one is chosen AND reachable now (Drive may not be running).</summary>
-    public string? ActiveSyncFolder => Settings.SyncFolder is string f && Directory.Exists(f) ? f : null;
+    /// <summary>
+    /// The sync folder if one is chosen and was reachable when the program started (Drive may not be running). Decided
+    /// once per session: asking on every file access let a moment when Google Drive did not answer switch the program
+    /// to Dokument\CNC Studio without a word – the tool library, machines, macros and logs were then read and written
+    /// there. Now the program stays with the folder it started with (a failed save shows an error instead).
+    /// </summary>
+    public string? ActiveSyncFolder
+    {
+        get
+        {
+            if (!_syncResolved) { _activeSync = ResolveSyncFolder(Settings.SyncFolder); _syncResolved = true; }
+            return _activeSync;
+        }
+    }
+
+    private string? _activeSync;
+    private bool _syncResolved;
+
+    /// <summary>Tries a few times (Google Drive can be slow to answer just after it starts or while it uploads).</summary>
+    private static string? ResolveSyncFolder(string? folder, int attempts = 6)
+    {
+        if (folder is null) return null;
+        for (int i = 0; i < attempts; i++)
+        {
+            try { if (Directory.Exists(folder)) return folder; } catch (Exception) { }
+            if (i < attempts - 1) Thread.Sleep(250);
+        }
+        return null;
+    }
     public bool SyncFolderMissing => Settings.SyncFolder is not null && ActiveSyncFolder is null;
 
     /// <summary>The "CNC Studio" folder that holds Projekt, Verktyg, Material and Inställningar.</summary>
@@ -175,6 +202,7 @@ public sealed class AppStorage
             if (CopyFolderContents(LogsFolder, Path.Combine(folder, LogsFolderName, ComputerName)) > 0) copied.Add(Path.Combine(LogsFolderName, ComputerName));
         }
         Settings.SyncFolder = folder;
+        _syncResolved = false;                       // the new choice is looked up again
         SaveSettings();
         MigrateOldFiles();
         return copied;

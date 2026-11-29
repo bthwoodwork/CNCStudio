@@ -81,6 +81,24 @@ public class AppStorageTests
     }
 
     [Fact]
+    public void A_sync_folder_that_stops_answering_mid_session_is_kept()
+    {
+        // Google Drive can fail to answer for a moment while it uploads: the program must not switch to Dokument then.
+        string local = Temp(), docs = Temp(), drive = Temp();
+        var s = new AppStorage(local, docs);
+        s.SetSyncFolder(drive);
+        var session = new AppStorage(local, docs);                        // the program starts: Drive is there
+        Assert.Equal(Path.GetFullPath(drive), session.ActiveSyncFolder);
+        var moved = drive + "-borta";
+        Directory.Move(drive, moved);                                     // Drive gone for a moment
+        Assert.Equal(Path.Combine(Path.GetFullPath(drive), "Verktyg", "verktyg.json"), session.ToolLibraryPath);
+        Assert.Equal(Path.Combine(Path.GetFullPath(drive), "Inställningar", "makron.json"), session.MacroLibraryPath);
+        Assert.False(session.SyncFolderMissing);
+        Directory.Move(moved, drive);
+        Assert.Equal(Path.GetFullPath(drive), session.ActiveSyncFolder);
+    }
+
+    [Fact]
     public void Stopping_sync_returns_to_local_storage()
     {
         string local = Temp();

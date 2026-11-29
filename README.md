@@ -1,4 +1,4 @@
-# CNC Studio – källkod (senaste: 0.9.95)
+# CNC Studio – källkod (senaste: 0.9.96)
 
 ## 0.5.6 – CAM-kontroll av fastspänningar (XY)
 
@@ -265,6 +265,17 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
 **Tester:** 316 tester. Inte testad mot riktig maskin ännu.
 ### Release-bygge
 `powershell -ExecutionPolicy Bypass -File tools\publish.ps1` bygger en fristående `CNC Studio.exe` (ingen .NET-installation behövs) med `Installera.txt` till `<CNC Studio-mappen>\Programversioner\CNC Studio <version>`. CNC Studio-mappen är synkmappen (Arkiv → Synkmapp), annars Dokument\CNC Studio. En befintlig version skrivs aldrig över.
+
+## 0.9.96 – Synkmappen byts inte tyst mitt i en session
+
+- **Felet:** CNC Studio frågade vid varje filåtkomst om synkmappen på Google Drive fanns. Svarade Drive inte för ett ögonblick, till exempel medan den laddade upp ett nytt bygge, bytte programmet tyst till Dokument\CNC Studio. Därifrån lästes och skrevs sedan:
+  - verktygslistan,
+  - maskinerna,
+  - makrona,
+  - loggarna.
+- **Hur det märktes:** ett gammalt provmakro *Prov efter klart* (G53 G0 X-650 Y-650) i den lokala makrolistan kördes efter ett program och gav ALARM:2 (soft limit) på X-Carve 500. Det fanns inte i synkmappens makrolista.
+- **Rättning:** synkmappen bestäms en gång när programmet startar. Programmet försöker några gånger på drygt en sekund om Drive är långsam, och håller sig sedan till den mappen hela sessionen. Hittas den inte vid start visas varningen som förut och programmet använder datorns egen mapp. Om Drive försvinner mitt i en session visas ett fel när något inte går att spara, i stället för att det hamnar på fel ställe.
+- **Tester:** 802, varav 1 ny: synkmappen försvinner och kommer tillbaka mitt i en session.
 
 ## 0.9.95 – Dölj materialet i vyn
 
