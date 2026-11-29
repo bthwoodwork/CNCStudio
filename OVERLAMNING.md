@@ -5,7 +5,7 @@ Den här filen ligger i repot och följer med via git till alla datorer. Läs de
 ## Läget just nu
 - **Version:** 0.9.90 på `main`. Senast tillkom skydd mot en krasch i Windows textinmatning (stack overflow i msctf/TextInputFramework vid byte Design → Maskin efter dockning): `App.DisableTextServices` stänger av IME i alla textfält. Kraschen gick inte att framkalla igen; om den kommer tillbaka finns en dump i `%LOCALAPPDATA%\CrashDumps`. Före det kom (0.9.89) ställbart material som grovfräsningen sparar till finfräsningen (`CamOperation.RoughAllowanceMm`, standard `Carve3DToolpaths.DefaultRoughAllowanceMm` = 0,5). Före det kom (0.9.88) vinkel på 3D-fräsningens rader, för både grov- och finfräsning (`CamOperation.RasterAngleDeg`; finfräsningen ärver den i `CamSecondPass`; `Carve3DToolpaths` vrider rutnätet). Fältet sitter under stegningen. Före det kom bordet i demomaskinen (0.9.86): 70 mm under Z-brytaren (`SimulatedGrbl.TableMPosZ` = −70), med projektets material på (`StockThickness`, synkas i `SyncDemoStock`). Demopanelen visar bord, material och spetsens läge. Före det kom *Simulera…* (0.9.85): programmet spelas upp i maskinvyn och 3D-vyn utan maskin (`GCodePlayback`, `GCodeHints`, `SimulationWindow`).
 - **Tester:** 798, alla gröna. Bygget har inga varningar.
-- **Senaste fristående bygge:** `Programversioner\CNC Studio 0.9.89` i synkmappen. 0.9.90 är inte publicerad.
+- **Senaste fristående bygge:** `Programversioner\CNC Studio 0.9.90` i synkmappen.
 - **Inte provkört på riktig maskin:** 3D-jobbet "Zelda relief i ek". Det är kontrollerat mot den riktiga maskinens $$ och mot simulerad GRBL (se 0.9.84 i README).
 
 ## Projektet
