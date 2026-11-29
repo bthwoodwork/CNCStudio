@@ -1,4 +1,4 @@
-# CNC Studio – källkod (senaste: 0.9.89)
+# CNC Studio – källkod (senaste: 0.9.90)
 
 ## 0.5.6 – CAM-kontroll av fastspänningar (XY)
 
@@ -265,6 +265,15 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
 **Tester:** 316 tester. Inte testad mot riktig maskin ännu.
 ### Release-bygge
 `powershell -ExecutionPolicy Bypass -File tools\publish.ps1` bygger en fristående `CNC Studio.exe` (ingen .NET-installation behövs) med `Installera.txt` till `<CNC Studio-mappen>\Programversioner\CNC Studio <version>`. CNC Studio-mappen är synkmappen (Arkiv → Synkmapp), annars Dokument\CNC Studio. En befintlig version skrivs aldrig över.
+
+## 0.9.90 – Skydd mot krasch i Windows textinmatning
+
+- **Kraschen:** CNC Studio stängdes en gång utan felmeddelande. Det hände när panelen Jobb hade dockats om nere till höger i Design och Maskin öppnades.
+- **Orsak:** kraschdumpen visar att Windows egen textinmatning (msctf.dll och TextInputFramework.dll) hamnade i en ändlös slinga vid ett fokusbyte, tills stacken tog slut. Felet gick inte att framkalla igen.
+- **Skydd:** programmets textfält använder inte längre Windows textinmatning (IME). Textinmatningen stängs av för varje fönster och för varje textfält precis innan det får fokus.
+  - Tangentbordet fungerar som vanligt, med å, ä och ö.
+  - Emojipanelen (Win+.) och diktering (Win+H) fungerar inte i programmets fält.
+- **Kontrollerat:** appen startar som vanligt, och ett fält med fokus har textinmatningen avstängd. Det går inte att bevisa att kraschen är borta, eftersom den inte kunde framkallas.
 
 ## 0.9.89 – Ställbart material till finfräsningen
 

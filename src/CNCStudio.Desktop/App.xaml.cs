@@ -34,6 +34,27 @@ public partial class App : Application
             EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent,
                 new RoutedEventHandler((sender, _) => { if (sender is Window w) WindowLook.Apply(w); }));
         SelectAllOnEntry();
+        DisableTextServices();
+    }
+
+    /// <summary>
+    /// Windows' text input (IME, emoji panel, dictation: msctf / TextInputFramework) is not used in the text fields.
+    /// A focus change while panels were hidden or moved (Design → Maskin after docking a panel) once sent it into
+    /// endless recursion – a stack overflow that closes the program without a message. The fields hold numbers and
+    /// names, so the program keeps out of it: every text field, and every window and what it contains.
+    /// </summary>
+    private static void DisableTextServices()
+    {
+        // Set on each field just before it gets the keyboard (TextBoxBase has its own metadata for the property, so it
+        // cannot be overridden), and on each window for what it contains.
+        EventManager.RegisterClassHandler(typeof(System.Windows.Controls.Primitives.TextBoxBase), UIElement.PreviewGotKeyboardFocusEvent,
+            new System.Windows.Input.KeyboardFocusChangedEventHandler((sender, _) =>
+            {
+                if (sender is DependencyObject d && System.Windows.Input.InputMethod.GetIsInputMethodEnabled(d))
+                    System.Windows.Input.InputMethod.SetIsInputMethodEnabled(d, false);
+            }));
+        EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent,
+            new RoutedEventHandler((sender, _) => { if (sender is Window w) System.Windows.Input.InputMethod.SetIsInputMethodEnabled(w, false); }));
     }
 
     /// <summary>
