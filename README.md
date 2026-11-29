@@ -1,4 +1,4 @@
-# CNC Studio – källkod (senaste: 0.9.90)
+# CNC Studio – källkod (senaste: 0.9.91)
 
 ## 0.5.6 – CAM-kontroll av fastspänningar (XY)
 
@@ -265,6 +265,14 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
 **Tester:** 316 tester. Inte testad mot riktig maskin ännu.
 ### Release-bygge
 `powershell -ExecutionPolicy Bypass -File tools\publish.ps1` bygger en fristående `CNC Studio.exe` (ingen .NET-installation behövs) med `Installera.txt` till `<CNC Studio-mappen>\Programversioner\CNC Studio <version>`. CNC Studio-mappen är synkmappen (Arkiv → Synkmapp), annars Dokument\CNC Studio. En befintlig version skrivs aldrig över.
+
+## 0.9.91 – Kraschen i Jobb-trädet rättad
+
+- **Kraschen:** programmet stängdes utan felmeddelande när man klickade på en operation i Jobb-panelen, eller bytte från Design till Maskin. Det hände när ett objekt hade två operationer, till exempel 3D-grovfräsning och finfräsning på samma relief.
+- **Orsak:** trädet markerade alla rader för det markerade objektet. Ett träd kan bara ha en markerad rad, så de två raderna tog markering och tangentbordsfokus från varandra i en ändlös slinga tills stacken tog slut. Felet syntes i felsökningsversionens stackspår.
+- **Rättning:** bara en rad markeras, nämligen den som redan är markerad om den hör till objektet, annars den första.
+- **Textinmatning tillbaka:** avstängningen av Windows textinmatning i 0.9.90 gissade på fel orsak och är borttagen. Emojipanelen och diktering fungerar igen.
+- **Kontrollerat i appen med 3D Emboss:** klick på grovfräsningen, finfräsningen och båda programraderna, och på reliefen i ritningen. Ingen krasch, och Fräsning visar operationen.
 
 ## 0.9.90 – Skydd mot krasch i Windows textinmatning
 

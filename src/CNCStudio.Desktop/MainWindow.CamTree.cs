@@ -135,20 +135,26 @@ public partial class MainWindow
         Render();
     }
 
-    /// <summary>Highlights the tree row of the object selected in the drawing.</summary>
+    /// <summary>
+    /// Highlights one tree row of the object selected in the drawing. An object can have several rows (3D roughing and
+    /// its finishing are two programs with the same shape), but a tree has one selected row: the row already selected
+    /// stays if it belongs to the object, else the first one. Selecting every matching row made the rows take the
+    /// selection and the keyboard focus from each other without end – a stack overflow that closed the program.
+    /// </summary>
     private void SyncTreeSelection()
     {
         if (CamTreeView is null) return;
         _syncingTree = true;
         try
         {
-            foreach (var group in CamTreeView.Items.OfType<TreeViewItem>())
-                foreach (var item in group.Items.OfType<TreeViewItem>())
-                {
-                    var shape = item.Tag switch { CamTreeOperation o => o.Shape, DesignShape s => s, _ => null };
-                    bool on = shape is not null && _selected is not null && shape.Id == _selected.Id && _selection.Count == 1;
-                    if (item.IsSelected != on && (on || item.IsSelected)) item.IsSelected = on;
-                }
+            var rows = CamTreeView.Items.OfType<TreeViewItem>().SelectMany(g => g.Items.OfType<TreeViewItem>()).ToList();
+            bool Matches(TreeViewItem item) =>
+                _selected is not null && _selection.Count == 1 &&
+                (item.Tag switch { CamTreeOperation o => o.Shape, DesignShape s => s, _ => null }) is { } shape && shape.Id == _selected.Id;
+            var target = rows.FirstOrDefault(r => r.IsSelected && Matches(r)) ?? rows.FirstOrDefault(Matches);
+            foreach (var item in rows)
+                if (item.IsSelected && !ReferenceEquals(item, target)) item.IsSelected = false;
+            if (target is { IsSelected: false }) target.IsSelected = true;
         }
         finally { _syncingTree = false; }
     }
