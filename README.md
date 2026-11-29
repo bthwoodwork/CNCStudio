@@ -1,4 +1,4 @@
-# CNC Studio – källkod (senaste: 0.9.93)
+# CNC Studio – källkod (senaste: 0.9.94)
 
 ## 0.5.6 – CAM-kontroll av fastspänningar (XY)
 
@@ -265,6 +265,19 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
 **Tester:** 316 tester. Inte testad mot riktig maskin ännu.
 ### Release-bygge
 `powershell -ExecutionPolicy Bypass -File tools\publish.ps1` bygger en fristående `CNC Studio.exe` (ingen .NET-installation behövs) med `Installera.txt` till `<CNC Studio-mappen>\Programversioner\CNC Studio <version>`. CNC Studio-mappen är synkmappen (Arkiv → Synkmapp), annars Dokument\CNC Studio. En befintlig version skrivs aldrig över.
+
+## 0.9.94 – Kryssrutor i Jobb och kraschen vid klick på programrader
+
+- **Kryssrutor i Jobb:** varje rad i panelen Jobb har en kryssruta som tänder och släcker körbanorna i 2D- och 3D-vyn.
+  - En programrad tänder och släcker alla sina operationer.
+  - I 3D följer det simulerade materialet med. Släcker man finfräsningen syns hur grovfräsningen lämnar materialet.
+  - Det påverkar bara vyn. Programmen fräser fortfarande alla operationer, och kontrollerna gäller dem alla.
+  - Kryssrutan markerar aldrig raden.
+- **Krasch vid klick på programrad:** att klicka på *Program 1/2* kunde fortfarande krascha programmet. Trädet flyttade markeringen till operationsraden under mitt i klicket, och raderna tog fokus från varandra.
+  - Nu ändras inte trädets markering och innehåll medan ett klick i trädet hanteras. Trädet byggs om direkt efteråt om det behövs.
+  - En markerad programrad får stå kvar.
+  - Kontrollerat i appen: snabba klick mellan alla rader i 3D Emboss.
+- **Läsbar markering:** en markerad rad i Jobb syns nu även när fokus ligger i ritningen, med mörkblå bakgrund i stället för vit på vitt.
 
 ## 0.9.93 – Körbanorna räknas om varje gång vinkeln ändras
 

@@ -50,6 +50,8 @@ public partial class MainWindow
                   + "#" + string.Join(",", tree.Unassigned.Select(u => u.Shape.Id));
         if (key != _camTreeKey)
         {
+            // Not while a click in the tree is handled: the clicked row would be removed under the mouse. Rebuilt just after.
+            if (_selectingFromTree) { Dispatcher.BeginInvoke(new Action(UpdateCamTree), System.Windows.Threading.DispatcherPriority.Background); return; }
             _camTreeKey = key;
             BuildCamTree(tree);
         }
@@ -61,19 +63,25 @@ public partial class MainWindow
         _syncingTree = true;
         try
         {
+            // A selected row stays readable when the tree does not have the focus (the system colour is near white, as the text).
+            CamTreeView.Resources[SystemColors.InactiveSelectionHighlightBrushKey] = CamPartHighlight;
+            CamTreeView.Resources[SystemColors.InactiveSelectionHighlightTextBrushKey] = TreeInk;
             CamTreeView.Items.Clear();
             string F(double v) => v.ToString("0", CultureInfo.InvariantCulture);
             foreach (var program in tree.Programs)
             {
+                var ops = program.Operations.Select(o => o.Operation).ToList();
                 var header = Row(StatusBrush(program.Status), $"Program {program.Number} – {program.ToolLabel}",
-                    program.CuttingMinutes >= 0.5 ? $"~{F(Math.Max(1, program.CuttingMinutes))} min" : "", bold: true);
+                    program.CuttingMinutes >= 0.5 ? $"~{F(Math.Max(1, program.CuttingMinutes))} min" : "", bold: true,
+                    show: ViewToggle(ops, $"Program {program.Number}"));
                 var node = new TreeViewItem { Header = header, Tag = program, IsExpanded = true,
                     ToolTip = tree.Programs.Count > 1 ? $"Eget program: sätt i {program.ToolLabel} och nolla Z innan det körs." : null,
                     ContextMenu = ProgramMenu(program) };
                 foreach (var op in program.Operations)
                     node.Items.Add(new TreeViewItem
                     {
-                        Header = Row(StatusBrush(op.Status), $"{op.KindLabel}  {op.ShapeLabel}", op.Detail, bold: false),
+                        Header = Row(StatusBrush(op.Status), $"{op.KindLabel}  {op.ShapeLabel}", op.Detail, bold: false,
+                            show: ViewToggle(new[] { op.Operation }, op.KindLabel)),
                         Tag = op, ToolTip = OperationTip(op), ContextMenu = OperationMenu(op.Shape, hasCam: true)
                     });
                 CamTreeView.Items.Add(node);
@@ -101,16 +109,54 @@ public partial class MainWindow
         return sb.ToString();
     }
 
-    private static FrameworkElement Row(Brush status, string text, string detail, bool bold, bool hollow = false)
+    private static FrameworkElement Row(Brush status, string text, string detail, bool bold, bool hollow = false, CheckBox? show = null)
     {
         var dot = new Ellipse { Width = 9, Height = 9, Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center,
             Fill = hollow ? Brushes.Transparent : status, Stroke = status, StrokeThickness = 1.4 };
-        return new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 1, 0, 1), Children =
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 1, 0, 1) };
+        if (show is not null) row.Children.Add(show);
+        row.Children.Add(dot);
+        row.Children.Add(new TextBlock { Text = text, Foreground = TreeInk, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal });
+        row.Children.Add(new TextBlock { Text = detail.Length == 0 ? "" : "   " + detail, Foreground = TreeMuted, FontSize = 11, VerticalAlignment = VerticalAlignment.Center });
+        return row;
+    }
+
+    // ---- Showing or hiding operations in the views ----
+
+    /// <summary>Operations whose toolpaths are hidden in the 2D and 3D views (by shape and kind, so they stay hidden
+    /// when the toolpaths are recomputed). Only the views: the programs still cut every operation.</summary>
+    private readonly HashSet<(Guid ShapeId, CamOperationKind Kind)> _hiddenOps = new();
+
+    private bool IsHidden(CamOperation op) => _hiddenOps.Contains((op.ShapeId, op.Kind));
+
+    /// <summary>A tree row's check box: ticked = the operations show in the views. It never selects the row.</summary>
+    private CheckBox ViewToggle(IReadOnlyList<CamOperation> ops, string what)
+    {
+        var box = new CheckBox
         {
-            dot,
-            new TextBlock { Text = text, Foreground = TreeInk, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal },
-            new TextBlock { Text = detail.Length == 0 ? "" : "   " + detail, Foreground = TreeMuted, FontSize = 11, VerticalAlignment = VerticalAlignment.Center }
-        } };
+            IsChecked = ops.Any(o => !IsHidden(o)), Focusable = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0),
+            ToolTip = $"Visa {what} i 2D- och 3D-vyn. Bara vyn – programmet fräser fortfarande alla operationer.",
+        };
+        box.Click += (_, e) =>
+        {
+            bool show = box.IsChecked == true;
+            foreach (var o in ops)
+                if (show) _hiddenOps.Remove((o.ShapeId, o.Kind)); else _hiddenOps.Add((o.ShapeId, o.Kind));
+            e.Handled = true;
+            StatusText.Text = show ? $"{what} visas i vyn." : $"{what} är dold i vyn – programmet fräser den ändå.";
+            // After the click: the rows' boxes (a program's and its operations') are rebuilt to match, and the views redrawn.
+            Dispatcher.BeginInvoke(new Action(() => { _camTreeKey = null; Render(); }), System.Windows.Threading.DispatcherPriority.Background);
+        };
+        return box;
+    }
+
+    /// <summary>The CAM report as the views show it: the moves of hidden operations left out (the operations keep their places).</summary>
+    private CamReport ViewReport()
+    {
+        if (_hiddenOps.Count == 0) return _camReport;
+        var hidden = _camReport.Operations.Select((r, i) => (r, i)).Where(x => IsHidden(x.r.Operation)).Select(x => x.i).ToHashSet();
+        if (hidden.Count == 0) return _camReport;
+        return _camReport with { Motion = _camReport.Motion with { Moves = _camReport.Motion.Moves.Where(m => !hidden.Contains(m.OperationIndex)).ToList() } };
     }
 
     // ---- Selection: tree ⇄ drawing ----
@@ -124,14 +170,24 @@ public partial class MainWindow
             CamTreeProgram { Operations.Count: > 0 } p => (p.Operations[0].Operation, p.Operations[0].Shape.Id),
             _ => null,
         };
-        switch (tag)
+        // The tree already shows what was clicked: while the drawing and the panels follow, the tree's own selection
+        // and items stay as they are (changing them inside the click made rows take the focus from each other).
+        _selectingFromTree = true;
+        try
         {
-            case CamTreeOperation op: SelectOnly(new[] { op.Shape }); break;
-            case DesignShape shape: SelectOnly(new[] { shape }); break;
-            case CamTreeProgram program: SelectOnly(program.Operations.Select(o => o.Shape).ToList()); break;
+            switch (tag)
+            {
+                case CamTreeOperation op: SelectOnly(new[] { op.Shape }); break;
+                case DesignShape shape: SelectOnly(new[] { shape }); break;
+                case CamTreeProgram program: SelectOnly(program.Operations.Select(o => o.Shape).Distinct().ToList()); break;
+            }
+            ShowCamPart(scroll: true);
         }
-        ShowCamPart(scroll: true);
+        finally { _selectingFromTree = false; }
     }
+
+    /// <summary>True while a click in the tree is being handled: the tree is then not rebuilt or reselected.</summary>
+    private bool _selectingFromTree;
 
     // ---- Which part of Fräsning a tree row is ----
 
@@ -190,7 +246,10 @@ public partial class MainWindow
     /// </summary>
     private void SyncTreeSelection()
     {
-        if (CamTreeView is null) return;
+        if (CamTreeView is null || _selectingFromTree) return;
+        // A program row that holds the selected object stays selected.
+        if (CamTreeView.SelectedItem is TreeViewItem { Tag: CamTreeProgram program } && _selected is not null &&
+            program.Operations.Any(o => o.Shape.Id == _selected.Id)) return;
         _syncingTree = true;
         try
         {

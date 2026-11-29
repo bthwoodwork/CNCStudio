@@ -17,7 +17,7 @@ namespace CNCStudio.Desktop;
 public partial class MainWindow
 {
     /// <summary>Single source for the version shown in dialogs. Keep in sync with Title in MainWindow.xaml.</summary>
-    private const string AppTitle = "CNC Studio 0.9.93";
+    private const string AppTitle = "CNC Studio 0.9.94";
 
     private readonly CamPlanner _camPlanner = new(VectorContourPreview.Generate);
     private CamReport _camReport = CamReport.Empty;
@@ -99,7 +99,7 @@ public partial class MainWindow
     /// <summary>Rapid XY moves as short thin dashes; moves raised over a fixture in violet.</summary>
     private void DrawRapids(Canvas canvas, double offsetX, double offsetY)
     {
-        foreach (var move in _camReport.Motion.Moves)
+        foreach (var move in ViewReport().Motion.Moves)
         {
             if (move.Kind != MoveKind.Rapid || !move.MovesXY) continue;
             bool raised = move.FixtureName is not null;
@@ -121,6 +121,7 @@ public partial class MainWindow
         // Bands first (all operations) so every centre line, tab and mark stays on top.
         foreach (var result in _camReport.Operations)
         {
+            if (IsHidden(result.Operation)) continue;              // turned off in the Jobb tree
             if (result.Preview is not ContourPreview preview) continue;
             double width = Math.Max(result.Operation.ToolDiameter, 0.5 / _zoom);
             if (preview.IsDrill) { canvas.Children.Add(HoleDisc(preview.Centerline[0], result.Operation.ToolDiameter, offsetX, offsetY, CanvasTheme.ToolBand, null)); continue; }
@@ -139,6 +140,7 @@ public partial class MainWindow
         DrawRapids(canvas, offsetX, offsetY);
         foreach (var result in _camReport.Operations)
         {
+            if (IsHidden(result.Operation)) continue;
             if (result.Preview is ContourPreview { IsDrill: true } hole)
             {
                 // A drilled hole: its outline and a centre cross (no direction, no tabs).

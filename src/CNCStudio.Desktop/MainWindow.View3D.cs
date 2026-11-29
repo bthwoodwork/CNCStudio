@@ -26,7 +26,7 @@ public partial class MainWindow
     {
         if (!_show3D || View3DPanel is null) return;
         if (!_document.HasMaterial) { View3DPanel.ShowEmpty(_document); Update3DTool(); return; }   // only the machine table (and the tool) without material
-        View3DPanel.Show(_document, _camReport);
+        View3DPanel.Show(_document, ViewReport());
         Update3DJob();
         Update3DTool();
     }
