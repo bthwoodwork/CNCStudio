@@ -1567,6 +1567,7 @@ public partial class MainWindow : Window
             CamSecondEnabled.IsChecked = operation?.SecondToolEnabled == true;
             CamSecondDiameter.Text = F(operation?.SecondToolDiameter ?? 3.175);
             CamSecondPass.Text = F(operation?.SecondDepthPerPass ?? 2);
+            CamRoughAllowance.Text = F(operation?.RoughAllowanceMm ?? Carve3DToolpaths.DefaultRoughAllowanceMm);
             CamSecondStepover.Text = F(Math.Round(operation is null ? CNCStudio.Core.CamSecondPass.DefaultFinishStepoverMm(3.175) : CNCStudio.Core.CamSecondPass.FinishStepoverMm(operation), 3));
             _secondFeed = operation?.SecondToolEnabled == true ? operation.SecondFeedRate : null;
             _secondPlunge = operation?.SecondToolEnabled == true ? operation.SecondPlungeRate : null;
@@ -1637,9 +1638,10 @@ public partial class MainWindow : Window
             {
                 CamSecondPassPanel.Visibility = carve3d ? Visibility.Collapsed : Visibility.Visible;
                 CamSecondStepoverPanel.Visibility = carve3d ? Visibility.Visible : Visibility.Collapsed;
+                if (CamRoughAllowancePanel is not null) CamRoughAllowancePanel.Visibility = carve3d ? Visibility.Visible : Visibility.Collapsed;
             }
             CamSecondHint.Text = carve3d
-                ? $"Den första fräsen grovfräser nivå för nivå och lämnar {Carve3DToolpaths.RoughAllowanceMm:0.#} mm; den andra (helst kulfräs) finfräser hela ytan i tätare rader. Två program, ett per fräs."
+                ? $"Den första fräsen grovfräser nivå för nivå och sparar lite material på ytan (standard {Carve3DToolpaths.DefaultRoughAllowanceMm:0.#} mm); den andra (helst kulfräs) finfräser hela ytan i tätare rader. Två program, ett per fräs."
                 : pocket
                 ? "Den stora fräsen tar fickan; den mindre tar bara det den stora inte når – hörn och smala partier. Två program, ett per fräs."
                 : "Den raka fräsen tar de breda plana bottnarna; V-fräsen bara kanterna. Mycket snabbare än att rensa med V-fräsen. Två program, ett per fräs.";
@@ -1680,12 +1682,14 @@ public partial class MainWindow : Window
         if (kind == CamOperationKind.Carve3D && _selected.Model is { } model) depth = model.DepthMm;   // the model's depth decides
         double secondDia = 3.175, secondPass = 2;
         double? secondStepover = null;
+        double roughAllowance = Carve3DToolpaths.DefaultRoughAllowanceMm;
         if (second && kind == CamOperationKind.Carve3D)
         {
             // Finishing: one pass over the whole surface, so its depth per pass is the model's depth; the rows' spacing is set in mm.
             if (CamSecondDiameter is null || CamSecondStepover is null || !Parse(CamSecondDiameter, out secondDia) || !Parse(CamSecondStepover, out var stepMm)) return null;
             secondPass = depth;
             secondStepover = stepMm;
+            if (CamRoughAllowance is null || !Parse(CamRoughAllowance, out roughAllowance)) return null;
         }
         else if (second && (CamSecondDiameter is null || CamSecondPass is null || !Parse(CamSecondDiameter, out secondDia) || !Parse(CamSecondPass, out secondPass)))
             return null;
@@ -1752,7 +1756,7 @@ public partial class MainWindow : Window
             // A tapered ball nose takes its angle from the library (the angle field is the V-bit's).
             ToolAngleDeg = fromLibrary && tool!.Kind == ToolKind.TaperedBallNose ? tool.AngleDeg : vAngle,
             InlayStartDepthMm = inlayStart, InlayClearanceMm = inlayClearance,
-            SecondToolEnabled = second, SecondToolDiameter = secondDia, SecondDepthPerPass = secondPass, SecondStepoverMm = secondStepover,
+            SecondToolEnabled = second, SecondToolDiameter = secondDia, SecondDepthPerPass = secondPass, SecondStepoverMm = secondStepover, RoughAllowanceMm = roughAllowance,
             SecondToolKind = SecondTool is { Kind: not ToolKind.VBit } stk && Math.Abs(stk.Diameter - secondDia) < 1e-9 ? stk.Kind : ToolKind.FlatEndMill,
             SecondToolAngleDeg = SecondTool is { Kind: ToolKind.TaperedBallNose } sta && Math.Abs(sta.Diameter - secondDia) < 1e-9 ? sta.AngleDeg : defaults.SecondToolAngleDeg,
             SecondToolName = second && SecondTool is { } st && Math.Abs(st.Diameter - secondDia) < 1e-9 ? st.Name : null,

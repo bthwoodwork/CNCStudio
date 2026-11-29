@@ -158,6 +158,8 @@ public sealed class CamOperation
     public double SecondToolAngleDeg { get; set; } = 10;
     /// <summary>3D finishing: the distance between its rows in mm. Null = the default share of the second tool's diameter (<see cref="CamSecondPass.DefaultFinishStepoverMm"/>).</summary>
     public double? SecondStepoverMm { get; set; }
+    /// <summary>3D roughing before a finishing tool: the material it leaves on the surface, in mm.</summary>
+    public double RoughAllowanceMm { get; set; } = Carve3DToolpaths.DefaultRoughAllowanceMm;
     /// <summary>3D carving: the rows' direction in degrees from X (0 = along X, 45 = diagonal, 90 = along Y), for roughing and finishing alike.</summary>
     public double RasterAngleDeg { get; set; }
 
@@ -228,6 +230,9 @@ public static class CamValidation
         if (operation.SecondToolEnabled && operation.Kind == CamOperationKind.Carve3D && operation.SecondStepoverMm is double finishStep &&
             (!double.IsFinite(finishStep) || finishStep < 0.02 || finishStep > operation.SecondToolDiameter * 0.9))
             return $"Finfräsningens stegning måste vara minst 0,02 mm och högst 90 % av fräsdiametern ({operation.SecondToolDiameter * 0.9:0.###} mm).";
+        if (operation.SecondToolEnabled && operation.Kind == CamOperationKind.Carve3D &&
+            (!double.IsFinite(operation.RoughAllowanceMm) || operation.RoughAllowanceMm < 0 || operation.RoughAllowanceMm > 5))
+            return "Det grovfräsningen sparar till finfräsningen måste vara 0–5 mm.";
         if (operation.ToolKind == ToolKind.TaperedBallNose && operation.Kind is not (CamOperationKind.Carve3D or CamOperationKind.Carve3DFinish))
             return "En konisk kulfräs används för 3D-fräsning – välj 3D-fräsning som bearbetning.";
         if (operation.Kind is CamOperationKind.Carve3D or CamOperationKind.Carve3DFinish && operation.UseTabs)

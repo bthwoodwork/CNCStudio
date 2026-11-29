@@ -3,7 +3,7 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="clr-namespace:CNCStudio.Desktop"
  xmlns:ad="https://github.com/Dirkster99/AvalonDock"
- Title="CNC Studio 0.9.88 – verktygslist" Width="1500" Height="930" MinWidth="1060" MinHeight="650"
+ Title="CNC Studio 0.9.89 – verktygslist" Width="1500" Height="930" MinWidth="1060" MinHeight="650"
  KeyDown="Window_KeyDown" PreviewKeyDown="Window_PreviewKeyDown" PreviewKeyUp="Window_PreviewKeyUp" Deactivated="Window_Deactivated" Loaded="Window_Loaded" Closing="MainWindow_Closing"
  Background="#17212C" Foreground="#E8F1FA">
  <Window.Resources>
@@ -697,6 +697,8 @@
                       <StackPanel Grid.Column="1" x:Name="CamSecondStepoverPanel" Visibility="Collapsed"><TextBlock Text="Stegning (mm)" Style="{StaticResource FieldLabel}"/><TextBox x:Name="CamSecondStepover" Text="0.16" TextChanged="CamInput_Changed"
                           ToolTip="Avståndet mellan finfräsningens rader. Mindre ger jämnare yta men längre tid. Tumregel för kulfräs: 5–25 % av kulans diameter."/></StackPanel>
                     </Grid>
+                    <StackPanel x:Name="CamRoughAllowancePanel" Visibility="Collapsed"><TextBlock Text="Grovfräsningen sparar (mm)" Style="{StaticResource FieldLabel}"/><TextBox x:Name="CamRoughAllowance" Text="0.5" TextChanged="CamInput_Changed"
+                        ToolTip="Så mycket material grovfräsningen lämnar på ytan till finfräsningen. Standard 0,5 mm. Mer skonar finfräsen mot trappsteg men ger den mer att ta; mindre gör finfräsningen lättare om grovfräsen är exakt."/></StackPanel>
                     <TextBlock x:Name="CamSecondHint" Text="" TextWrapping="Wrap" FontSize="10.5" Foreground="#8CA3BA" Margin="3,2,3,0"/>
                   </StackPanel>
                 </StackPanel>

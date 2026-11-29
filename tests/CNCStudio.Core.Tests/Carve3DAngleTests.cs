@@ -104,7 +104,7 @@ public class Carve3DAngleTests
                 var q = p.Centerlines[k][i];
                 Assert.InRange(q.X, s.X - 1e-6, s.X + s.Width + 1e-6);
                 Assert.InRange(q.Y, s.Y - 1e-6, s.Y + s.Height + 1e-6);
-                Assert.True(p.PathZ[k][i] >= map.At(q.X, q.Y) + Carve3DToolpaths.RoughAllowanceMm - 0.02, $"{q} z {p.PathZ[k][i]}");
+                Assert.True(p.PathZ[k][i] >= map.At(q.X, q.Y) + Carve3DToolpaths.DefaultRoughAllowanceMm - 0.02, $"{q} z {p.PathZ[k][i]}");
                 if (i == 0) continue;
                 var o = p.Centerlines[k][i - 1];
                 double dx = q.X - o.X, dy = q.Y - o.Y, len = Math.Sqrt(dx * dx + dy * dy);

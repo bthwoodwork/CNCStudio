@@ -71,7 +71,7 @@ public class Carve3DTests
             for (int i = 0; i < rough.Centerlines[k].Count; i++)
             {
                 var q = rough.Centerlines[k][i];
-                Assert.True(rough.PathZ[k][i] >= map.At(q.X, q.Y) + Carve3DToolpaths.RoughAllowanceMm - 0.02);
+                Assert.True(rough.PathZ[k][i] >= map.At(q.X, q.Y) + Carve3DToolpaths.DefaultRoughAllowanceMm - 0.02);
             }
         var finish = CamSecondPass.For(op)!;
         Assert.Equal(CamOperationKind.Carve3DFinish, finish.Kind);

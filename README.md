@@ -1,4 +1,4 @@
-# CNC Studio – källkod (senaste: 0.9.88)
+# CNC Studio – källkod (senaste: 0.9.89)
 
 ## 0.5.6 – CAM-kontroll av fastspänningar (XY)
 
@@ -265,6 +265,19 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
 **Tester:** 316 tester. Inte testad mot riktig maskin ännu.
 ### Release-bygge
 `powershell -ExecutionPolicy Bypass -File tools\publish.ps1` bygger en fristående `CNC Studio.exe` (ingen .NET-installation behövs) med `Installera.txt` till `<CNC Studio-mappen>\Programversioner\CNC Studio <version>`. CNC Studio-mappen är synkmappen (Arkiv → Synkmapp), annars Dokument\CNC Studio. En befintlig version skrivs aldrig över.
+
+## 0.9.89 – Ställbart material till finfräsningen
+
+- **Grovfräsningen sparar (mm)** är ett nytt fält under den andra fräsen för 3D-fräsning. Det anger hur mycket material grovfräsningen lämnar på ytan till finfräsningen.
+- **Standard:** 0,5 mm. Projekt som sparats före 0.9.89 får också 0,5 mm.
+- **Tillåtet:** 0–5 mm.
+- **Påverkar inte finfräsningen:** den skär fortfarande ned till ytan.
+- **Grovfräsningens varning** i Jobb-panelen visar det värde som används.
+- **Tester:** 798. Nya tester kontrollerar:
+  - 0, 0,2, 0,5 och 1,5 mm,
+  - att finfräsningen fortfarande går ned till ytan,
+  - att äldre projekt får standardvärdet,
+  - att värden utanför 0–5 mm stoppas.
 
 ## 0.9.88 – Radernas vinkel gäller hela 3D-fräsningen
 
