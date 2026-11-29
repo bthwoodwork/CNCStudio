@@ -1,4 +1,4 @@
-# CNC Studio – källkod (senaste: 0.9.91)
+# CNC Studio – källkod (senaste: 0.9.92)
 
 ## 0.5.6 – CAM-kontroll av fastspänningar (XY)
 
@@ -265,6 +265,16 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
 **Tester:** 316 tester. Inte testad mot riktig maskin ännu.
 ### Release-bygge
 `powershell -ExecutionPolicy Bypass -File tools\publish.ps1` bygger en fristående `CNC Studio.exe` (ingen .NET-installation behövs) med `Installera.txt` till `<CNC Studio-mappen>\Programversioner\CNC Studio <version>`. CNC Studio-mappen är synkmappen (Arkiv → Synkmapp), annars Dokument\CNC Studio. En befintlig version skrivs aldrig över.
+
+## 0.9.92 – Fräsning visar vilken del av operationen du klickat på
+
+- **Bakgrund:** grovfräsningen och finfräsningen i en 3D-fräsning är två rader i Jobb, men de är en enda operation på samma objekt. Därför såg Fräsning likadan ut vilken rad man än klickade på.
+- **Nu visar Fräsning vilken del som gäller:**
+  - Överst står *Visar: grovfräsningen – den första fräsen* eller *Visar: finfräsningen – den andra fräsen*.
+  - När den andra fräsen gäller markeras dess del och rullas fram: diameter, stegning och hur mycket grovfräsningen sparar.
+  - Detaljpasset i en ficka och bottenpasset i V-carving visas på samma sätt.
+  - En fasning som läggs till en utskärning markeras på samma sätt.
+- **Kontrollerat i appen med 3D Emboss:** klick på finfräsningen och sedan på grovfräsningen.
 
 ## 0.9.91 – Kraschen i Jobb-trädet rättad
 

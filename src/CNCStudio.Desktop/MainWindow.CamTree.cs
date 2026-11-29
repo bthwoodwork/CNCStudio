@@ -118,12 +118,59 @@ public partial class MainWindow
     private void CamTree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
     {
         if (_syncingTree || (e.NewValue as TreeViewItem)?.Tag is not object tag) return;
+        _camPart = tag switch
+        {
+            CamTreeOperation op => (op.Operation, op.Shape.Id),
+            CamTreeProgram { Operations.Count: > 0 } p => (p.Operations[0].Operation, p.Operations[0].Shape.Id),
+            _ => null,
+        };
         switch (tag)
         {
             case CamTreeOperation op: SelectOnly(new[] { op.Shape }); break;
             case DesignShape shape: SelectOnly(new[] { shape }); break;
             case CamTreeProgram program: SelectOnly(program.Operations.Select(o => o.Shape).ToList()); break;
         }
+        ShowCamPart(scroll: true);
+    }
+
+    // ---- Which part of Fräsning a tree row is ----
+
+    /// <summary>The operation of the tree row last clicked, and its shape: a shape's second tool (3D finishing,
+    /// pocket details, V-carve bottoms) and its chamfer are rows of their own, but settings in the shape's one operation.</summary>
+    private (CamOperation Operation, Guid ShapeId)? _camPart;
+
+    private static readonly SolidColorBrush CamPartHighlight = Frozen(0x2A, 0x4A, 0x6E);
+
+    /// <summary>
+    /// Shows in Fräsning which part the clicked tree row is: the label says it, the part (the second tool's fields or
+    /// the chamfer's) is highlighted and, from the tree, scrolled into view. Rows of the same shape share the panel,
+    /// so without this a click on the finishing row looked like nothing happened.
+    /// </summary>
+    private void ShowCamPart(bool scroll)
+    {
+        if (CamSelectionLabel is null || SecondToolPanel is null || ChamferPanel is null) return;
+        var part = _camPart is { } p && _selected is not null && _selection.Count == 1 && p.ShapeId == _selected.Id ? p.Operation : null;
+        bool second = part?.Kind is CamOperationKind.Carve3DFinish or CamOperationKind.PocketRest or CamOperationKind.VCarveClear;
+        bool chamfer = part is { Kind: CamOperationKind.Chamfer, Parent: not null };
+        SecondToolPanel.Background = second ? CamPartHighlight : null;
+        ChamferPanel.Background = chamfer ? CamPartHighlight : null;
+        string? which = part?.Kind switch
+        {
+            CamOperationKind.Carve3DFinish => "finfräsningen – den andra fräsen, markerad längre ned",
+            CamOperationKind.PocketRest => "detaljpasset – den andra fräsen, markerad längre ned",
+            CamOperationKind.VCarveClear => "bottenpasset – den andra fräsen, markerad längre ned",
+            CamOperationKind.Chamfer when chamfer => "fasningen – markerad längre ned",
+            CamOperationKind.Carve3D when part.SecondToolEnabled => "grovfräsningen – den första fräsen",
+            _ => null,
+        };
+        const string marker = "\nVisar: ";
+        var text = CamSelectionLabel.Text;
+        int at = text.IndexOf(marker, StringComparison.Ordinal);
+        if (at >= 0) text = text[..at];
+        CamSelectionLabel.Text = which is null ? text : text + marker + which + ".";
+        if (!scroll) return;
+        FrameworkElement target = second ? SecondToolPanel : chamfer ? ChamferPanel : CamSelectionLabel;
+        Dispatcher.BeginInvoke(new Action(() => target.BringIntoView()), System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     private void SelectOnly(IReadOnlyList<DesignShape> shapes)

@@ -1556,6 +1556,7 @@ public partial class MainWindow : Window
         }
         finally { _loadingCam = false; }
         UpdateCamSummary();
+        ShowCamPart(scroll: false);
     }
     /// <summary>The Fräsning fields from an operation (null = the defaults for the selected shape).</summary>
     private void FillCamFields(CamOperation? operation)
