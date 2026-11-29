@@ -5,7 +5,7 @@ Den här filen ligger i repot och följer med via git till alla datorer. Läs de
 ## Läget just nu
 - **Version:** 0.9.91 på `main`. Senast rättades en krasch (stack overflow): `SyncTreeSelection` i `MainWindow.CamTree.cs` markerade alla trädrader för samma form (3D grov + fin), och raderna tog fokus från varandra. Nu markeras bara en rad. IME-avstängningen från 0.9.90 är borttagen (fel gissning). Stackspår syns om felsökningsversionen startas med stderr omdirigerad; publicerade versioner lämnar en dump i `%LOCALAPPDATA%\CrashDumps`.
 - **Tester:** 798, alla gröna. Bygget har inga varningar.
-- **Senaste fristående bygge:** `Programversioner\CNC Studio 0.9.90` i synkmappen. 0.9.91 är inte publicerad.
+- **Senaste fristående bygge:** `Programversioner\CNC Studio 0.9.91` i synkmappen.
 - **Inte provkört på riktig maskin:** 3D-jobbet "Zelda relief i ek". Det är kontrollerat mot den riktiga maskinens $$ och mot simulerad GRBL (se 0.9.84 i README).
 
 ## Projektet
