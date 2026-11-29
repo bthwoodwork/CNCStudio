@@ -65,22 +65,57 @@ public sealed class SimulatedGrbl : IGrblTransport
     private readonly bool[] _switchAtMin = { true, true, false };
     private readonly double _speed;
 
+    /// <summary>
+    /// The demo machine in CNC Studio: an X-Carve 500 like the user's own machine – 500 × 500 mm with 100 mm Z travel,
+    /// otherwise the demo settings above.
+    /// </summary>
+    public static IReadOnlyDictionary<int, double> XCarve500Settings { get; } =
+        new SortedDictionary<int, double>(DefaultSettings.ToDictionary(kv => kv.Key, kv => kv.Value)) { [130] = 500, [131] = 500, [132] = 100 };
+
+    /// <summary>Version of the saved state: 2 = the demo started from <c>startSettings</c> (before: always 750 × 750 × 65).</summary>
+    private const int StateVersion = 2;
+
     /// <param name="speedFactor">Runs time faster (tests); 1 = real time.</param>
     /// <param name="stateFile">Where the demo machine keeps its "EEPROM" ($$ and G54–G59) between program starts. Null = in memory only.</param>
-    public SimulatedGrbl(double speedFactor = 1, string? stateFile = null)
+    /// <param name="startSettings">
+    /// The settings a new demo machine starts with (no state file yet). A state file from before (version 1) that still
+    /// has the old default travel 750 × 750 × 65 gets this travel once, with its work offsets cleared (they were for the
+    /// old frame); one with a travel set by hand is kept. Null = <see cref="DefaultSettings"/>, as before.
+    /// </param>
+    public SimulatedGrbl(double speedFactor = 1, string? stateFile = null, IReadOnlyDictionary<int, double>? startSettings = null)
     {
         _speed = Math.Max(0.1, speedFactor);
         StateFile = stateFile;
+        _startSettings = startSettings;
+        if (startSettings is not null) { ApplySettings(startSettings); FrameFollowsTravel(); }
         LoadState();
     }
+
+    private readonly IReadOnlyDictionary<int, double>? _startSettings;
 
     /// <summary>The file the settings are saved to, or null.</summary>
     public string? StateFile { get; }
 
+    /// <summary>True when an old state file was moved to the start settings' travel at this start.</summary>
+    public bool UpgradedTravel { get; private set; }
+
     private sealed class SavedState
     {
+        public int Version { get; set; } = 1;
         public Dictionary<int, double> Settings { get; set; } = new();
         public double[][] Wcs { get; set; } = Array.Empty<double[]>();
+    }
+
+    private void ApplySettings(IReadOnlyDictionary<int, double> s)
+    {
+        foreach (var (k, v) in s) if (_settings.ContainsKey(k)) _settings[k] = v;
+    }
+
+    /// <summary>The demo frame is as big as the travel it is set to; the carriage starts in the middle.</summary>
+    private void FrameFollowsTravel()
+    {
+        for (int i = 0; i < 3; i++) if (_settings[130 + i] > 0) _physTravel[i] = _settings[130 + i];
+        for (int i = 0; i < 3; i++) _phys[i] = -_physTravel[i] / 2;
     }
 
     private void LoadState()
@@ -93,9 +128,16 @@ public sealed class SimulatedGrbl : IGrblTransport
             foreach (var (k, v) in s.Settings) if (_settings.ContainsKey(k)) _settings[k] = v;
             for (int i = 0; i < Math.Min(6, s.Wcs.Length); i++)
                 if (s.Wcs[i] is { Length: 3 } w) Array.Copy(w, _wcs[i], 3);
-            // The demo frame is as big as the travel it was set to.
-            for (int i = 0; i < 3; i++) if (_settings[130 + i] > 0) _physTravel[i] = _settings[130 + i];
-            for (int i = 0; i < 3; i++) _phys[i] = -_physTravel[i] / 2;
+            bool oldDefaultTravel = Enumerable.Range(130, 3).All(n => s.Settings.TryGetValue(n, out var v) && Math.Abs(v - DefaultSettings[n]) < 1e-9);
+            if (s.Version < StateVersion && _startSettings is not null && oldDefaultTravel &&
+                Enumerable.Range(130, 3).Any(n => _startSettings.TryGetValue(n, out var v) && Math.Abs(v - DefaultSettings[n]) > 1e-9))
+            {
+                for (int n = 130; n <= 132; n++) if (_startSettings.TryGetValue(n, out var v)) _settings[n] = v;
+                foreach (var w in _wcs) Array.Clear(w);
+                UpgradedTravel = true;
+                SaveState();
+            }
+            FrameFollowsTravel();
         }
         catch (Exception) { /* a damaged file: start from the defaults */ }
     }
@@ -105,7 +147,7 @@ public sealed class SimulatedGrbl : IGrblTransport
         if (StateFile is null) return;
         try
         {
-            var json = global::System.Text.Json.JsonSerializer.Serialize(new SavedState { Settings = new Dictionary<int, double>(_settings), Wcs = _wcs.Select(w => (double[])w.Clone()).ToArray() });
+            var json = global::System.Text.Json.JsonSerializer.Serialize(new SavedState { Version = StateVersion, Settings = new Dictionary<int, double>(_settings), Wcs = _wcs.Select(w => (double[])w.Clone()).ToArray() });
             AppStorage.WriteAtomic(StateFile, json);
         }
         catch (Exception) { /* the demo keeps running even if the file cannot be written */ }

@@ -1532,7 +1532,7 @@ public partial class MainWindow : Window
     private bool OpenProject(string path)
     {
         if (!ConfirmDiscardChanges("öppnar ett annat projekt")) return false;
-        try { var document = DocumentStorage.Load(path); _document = document; _camPlanner.Clear(); View3DPanel?.ResetView(); _path = path; _selected = null; _selection.Clear(); _selectionOrder.Clear(); _undo.Clear(); _redo.Clear(); _polyPoints.Clear(); SyncMetadata(); Render(); FitToMaterial(); MarkSaved(); StatusText.Text = "Öppnat: " + _path; }
+        try { var document = DocumentStorage.Load(path); _document = document; AdoptSavedMachineProfile(); _camPlanner.Clear(); View3DPanel?.ResetView(); _path = path; _selected = null; _selection.Clear(); _selectionOrder.Clear(); _undo.Clear(); _redo.Clear(); _polyPoints.Clear(); SyncMetadata(); Render(); FitToMaterial(); MarkSaved(); StatusText.Text = "Öppnat: " + _path; }
         catch (Exception ex) { Error("Kunde inte öppna: " + ex.Message); return false; }
         HideStartScreen();
         return true;

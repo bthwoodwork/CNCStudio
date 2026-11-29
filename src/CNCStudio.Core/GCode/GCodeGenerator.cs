@@ -46,7 +46,7 @@ public sealed record ExportBlocker(ExportBlockerKind Kind, string Message, Guid?
 /// </summary>
 public static class GCodeGenerator
 {
-    public const string Generator = "CNC Studio 0.9.82";
+    public const string Generator = "CNC Studio 0.9.84";
 
     public static IReadOnlyList<string> BlockingReasons(CncDocument doc, CamReport report) =>
         Blockers(doc, report).Select(b => b.Message).ToList();
@@ -309,7 +309,8 @@ public static class GCodeGenerator
     public static string Ascii(string s)
     {
         var map = new Dictionary<char, string> { ['å'] = "a", ['ä'] = "a", ['ö'] = "o", ['Å'] = "A", ['Ä'] = "A",
-            ['Ö'] = "O", ['é'] = "e", ['×'] = "x", ['–'] = "-", ['—'] = "-", ['−'] = "-", ['ø'] = "o", ['²'] = "2" };
+            ['Ö'] = "O", ['é'] = "e", ['×'] = "x", ['–'] = "-", ['—'] = "-", ['−'] = "-", ['ø'] = "o", ['Ø'] = "O", ['²'] = "2",
+            ['°'] = " grader", ['Ü'] = "U", ['ü'] = "u" };
         var sb = new StringBuilder();
         foreach (var c in s)
         {

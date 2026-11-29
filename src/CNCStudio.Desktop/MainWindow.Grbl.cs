@@ -17,8 +17,9 @@ public partial class MainWindow
     /// <summary>Simulated GRBL 1.1 machine. Its "EEPROM" ($$, G54–G59) is saved in %APPDATA%\CNCStudio\demomaskin.json, so what you set stays between program starts; the frame follows the saved $130–$132.</summary>
     private const string DemoPort = MachineLibrary.DemoPort;
     private SimulatedGrbl? _demoMachine;
+    /// <summary>The demo machine is an X-Carve 500 (500 × 500 × 100 mm) like the real one; an old demo still at the former 750 × 750 × 65 is moved to it once.</summary>
     private static SimulatedGrbl NewDemoMachine() =>
-        new(stateFile: System.IO.Path.Combine(AppStorage.Current.LocalFolder, "demomaskin.json"));
+        new(stateFile: System.IO.Path.Combine(AppStorage.Current.LocalFolder, "demomaskin.json"), startSettings: SimulatedGrbl.XCarve500Settings);
     private readonly List<string> _grblLog = new();
     /// <summary>The connection's log on disk (CNC Studio\Loggar\<dator>), written every couple of seconds.</summary>
     private SessionLogFile? _sessionLog;

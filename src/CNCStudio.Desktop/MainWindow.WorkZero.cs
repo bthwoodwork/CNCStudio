@@ -13,8 +13,9 @@ public partial class MainWindow
     /// <summary>The ▾ beside Nolla X + Y: opens its menu (here, or at the material) under the button.</summary>
     private void ZeroXyMenu_Click(object sender, RoutedEventArgs e)
     {
-        if (ZeroXyMenuButton.ContextMenu is not { } menu) return;
-        menu.PlacementTarget = ZeroXyMenuButton;
+        var button = sender as System.Windows.Controls.Button ?? ZeroXyMenuButton;   // also the ▾ beside Gå till X0 Y0
+        if (button.ContextMenu is not { } menu) return;
+        menu.PlacementTarget = button;
         menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
         menu.IsOpen = true;
     }

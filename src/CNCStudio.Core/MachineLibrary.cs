@@ -134,6 +134,18 @@ public sealed class MachineLibrary
     public static MachineProfile Clone(MachineProfile p) =>
         JsonSerializer.Deserialize<MachineProfile>(JsonSerializer.Serialize(p, Json), Json)!;
 
+    /// <summary>Every value the same (name, size, homing, limits, port …).</summary>
+    public static bool SameValues(MachineProfile a, MachineProfile b) =>
+        JsonSerializer.Serialize(a, Json) == JsonSerializer.Serialize(b, Json);
+
+    /// <summary>
+    /// The profile a project should use for its machine: the machine's saved one, when the project's copy is of a
+    /// machine in the library and differs from it (an older copy saved with the project). Null when the copy is
+    /// current, or the machine is not in the library (then the project keeps its own).
+    /// </summary>
+    public MachineProfile? NewerProfileFor(MachineProfile projectCopy) =>
+        Find(projectCopy.Id) is { } saved && !SameValues(saved, projectCopy) ? Clone(saved) : null;
+
     private List<MachineProfile> ReadAll()
     {
         var list = new List<MachineProfile>();

@@ -21,7 +21,9 @@ Den här manualen beskriver arbetsgången från ritning till färdig detalj. Anv
 2. Kör **Maskin → Första test mot maskinen…**. Testet leder dig steg för steg: anslutning, läsning av $$ (med säkerhetskopia), brytartest, axelriktning, homing, jogg, en luftkörning och paus/STOPP.
 3. Ställ in **Maskininställningar…**: arbetsområde ($130/$131/$132), hemhörn (där X/Y-brytarna sitter), marginal till gränslägena och om spindeln styrs av GRBL eller för hand.
 
-Utan maskin kan du öva med porten **DEMO (simulerad maskin)** – den beter sig som en riktig GRBL, med brytare, probplatta och till och med strömavbrott. Under **Maskin → Demomaskinen – brytare och ström…** trycker du demomaskinens X-, Y- och Z-brytare för hand och slår av och på strömmen. En brytare som ändras ger larm (ALARM:1) när hårda gränser är på, och då behövs Återställ. Efter ett strömavbrott räknar maskinen från 0 och är låst tills homing.
+När du ansluter jämförs maskinens $$ med den valda maskinens profil. Bara om de skiljer sig får du välja: ta maskinens värden till profilen, skriva profilens arbetsyta till maskinen, eller låta det vara. Väljer du maskinens värden sparas de i maskinens profil, och frågan kommer inte igen. Ett projekt använder alltid maskinens sparade profil, även om det sparades med en äldre kopia.
+
+Utan maskin kan du öva med porten **DEMO (simulerad maskin)** – den beter sig som en riktig GRBL, med brytare, probplatta och till och med strömavbrott. Demomaskinen är en X-Carve 500: 500 × 500 mm arbetsyta och 100 mm Z, med hemhörnet fram till vänster. Under **Maskin → Demomaskinen – brytare och ström…** trycker du demomaskinens X-, Y- och Z-brytare för hand och slår av och på strömmen. En brytare som ändras ger larm (ALARM:1) när hårda gränser är på, och då behövs Återställ. Efter ett strömavbrott räknar maskinen från 0 och är låst tills homing.
 
 ## Arbetsgången i korthet
 
@@ -232,6 +234,7 @@ Stora siffror är arbetskoordinater (förhållande till nollpunkten), små är m
 - **X0, Y0, Z0** vid varje axel nollar den axeln där fräsen står – de andra står kvar.
 - **Nolla X + Y** nollar båda och behåller Z. Pilen bredvid ger *Vid materialet* – X0 Y0 sätts där materialet ligger enligt placeringen, utan att fräsen rör sig.
 - **Gå till X0 Y0** och **Gå till**-knapparna vid varje axel kör dit (Z lyfts först).
+- **Gå till en punkt på bordet**: pilen ▾ vid *Gå till X0 Y0*, eller Maskin-menyn. Du anger X och Y i **mm från hemhörnet**, samma mått som linjalerna i maskinvyn och *Material på bordet*. Det är alltid positiva tal, och CNC Studio räknar om till maskinens negativa koordinater (MPos). Knapparna *Materialets nollpunkt* och *Där fräsen står* fyller i måtten, och fönstret visar hela tiden var fräsen står i samma mått. Z lyfts först. Det kräver homing, och punkter utanför det maskinen når stoppas med en förklaring.
 
 När Z nollas står fräsen kvar där den är – nollan flyttas, inte fräsen.
 
@@ -258,7 +261,7 @@ Under probningen blir *Stäng* en STOPP-knapp.
 
 ## Platser
 
-**Platser…** sparar maskinpositioner som *Fräsbyte* och *Parkering*. En knapp per plats i maskinpanelen – ett klick och maskinen åker dit (Z först). Platserna hör till maskinen, inte projektet.
+**Platser…** sparar maskinpositioner som *Fräsbyte* och *Parkering*. En knapp per plats i maskinpanelen – ett klick och maskinen åker dit (Z först). Platserna hör till maskinen, inte projektet. X och Y skrivs och visas i mm från hemhörnet, och Z i mm ned från toppen. De sparas i maskinkoordinater, så sparade platser behåller sin position.
 
 # Köra program
 

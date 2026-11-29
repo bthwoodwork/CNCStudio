@@ -73,7 +73,7 @@ public partial class MainWindow
             "\n\nVill du återställa projektet? Det öppnas med ändringarna, och du sparar det själv när du vill behålla det.",
             "Återställ projekt", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes);
         if (answer != MessageBoxResult.Yes) { _autosave.Clear(); return false; }
-        _document = copy.Document; _camPlanner.Clear(); View3DPanel?.ResetView();
+        _document = copy.Document; AdoptSavedMachineProfile(); _camPlanner.Clear(); View3DPanel?.ResetView();
         // Saving goes back to the project file if its folder is still there; otherwise Spara asks for a name.
         _path = info.OriginalPath is string file && Directory.Exists(Path.GetDirectoryName(file) ?? "") ? file : null;
         _selected = null; _selection.Clear(); _selectionOrder.Clear(); _undo.Clear(); _redo.Clear(); _polyPoints.Clear();

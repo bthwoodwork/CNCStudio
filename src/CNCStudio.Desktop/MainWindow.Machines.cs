@@ -46,7 +46,8 @@ public partial class MainWindow
     private void UseMachine(MachineProfile p)
     {
         AppStorage.Current.Machines.SetActive(p.Id!);
-        if (_document.Machine.Id != p.Id)
+        // Another machine, or the same machine with an older copy saved in the project: the machine's own profile wins.
+        if (_document.Machine.Id != p.Id || !MachineLibrary.SameValues(_document.Machine, p))
         {
             RememberChange();
             _document.Machine = MachineLibrary.Clone(p);
@@ -60,6 +61,22 @@ public partial class MainWindow
         }
         RefreshMachineSummary(); RefreshMotionFields(); ShowStockFields(); RefreshLocations(); Render();
         RefreshJobHistory();
+    }
+
+    /// <summary>
+    /// After a project is opened or restored: if it was saved with an older copy of its machine's profile, the
+    /// machine's saved profile is used instead – otherwise connecting compares the machine with stale values and asks
+    /// again about differences that were settled long ago. The project file changes only when it is saved.
+    /// </summary>
+    private void AdoptSavedMachineProfile()
+    {
+        try
+        {
+            if (AppStorage.Current.Machines.NewerProfileFor(_document.Machine) is not { } saved) return;
+            _document.Machine = saved;
+            Log($"Projektets maskinprofil var äldre – använder maskinens sparade profil för {saved.Name}.");
+        }
+        catch (Exception ex) { App.LogError(ex); }   // the project opens with its own copy
     }
 
     /// <summary>
