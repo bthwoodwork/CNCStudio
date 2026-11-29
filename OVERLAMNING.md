@@ -1,0 +1,67 @@
+# CNC Studio – överlämning
+
+Den här filen ligger i repot och följer med via git till alla datorer. Läs den först i en ny session. **Uppdatera den i samma commit som varje ändring**, så att den alltid stämmer med `main`.
+
+## Läget just nu
+- **Version:** 0.9.84 på `main`.
+- **Tester:** 764, alla gröna. Bygget har inga varningar.
+- **Senaste fristående bygge:** `Programversioner\CNC Studio 0.9.84` i synkmappen.
+- **Inte provkört på riktig maskin:** 3D-jobbet "Zelda relief i ek". Det är kontrollerat mot den riktiga maskinens $$ och mot simulerad GRBL (se 0.9.84 i README).
+
+## Projektet
+- **CNC Studio** är ett eget CAM- och styrprogram för en GRBL-fräs, en X-Carve 500 med 500 × 500 × 100 mm. Repo: `bthwoodwork/CNCStudio`.
+- **Teknik:** .NET 8 WPF med Clipper2, AvalonDock och HelixToolkit.
+  - `src/CNCStudio.Core`: logik, testad.
+  - `src/CNCStudio.Desktop`: gränssnittet.
+  - `tests/CNCStudio.Core.Tests`: testerna.
+- **Bygg:** `dotnet build src/CNCStudio.Desktop`. Om appen är igång är `bin` låst, och då byggs den till en egen mapp med `-o <mapp>`.
+- **Testa:** `dotnet test tests/CNCStudio.Core.Tests`
+- **Fristående bygge:** `powershell -ExecutionPolicy Bypass -File tools\publish.ps1`. Det ger `CNC Studio.exe` och `Installera.txt` i `<synkmappen>\Programversioner\CNC Studio <version>`. En version som redan finns skrivs aldrig över.
+- **Versionshistorik:** varje version har en sektion i `README.md`, och manualen ligger i `src/CNCStudio.Desktop/Help/Manual.md` (Hjälp → Manual).
+- **Kommunikation:** på svenska. Inga hänvisningar till andra program, varken i kod, README eller Miro.
+
+## Arbetsflöde per ändring
+1. `git pull` på `main`. Arbetet görs på två datorer.
+2. Höj versionen på tre ställen:
+   - `AppTitle` i `src/CNCStudio.Desktop/MainWindow.Cam.cs`
+   - `Generator` i `src/CNCStudio.Core/GCode/GCodeGenerator.cs`
+   - `Title` i `src/CNCStudio.Desktop/MainWindow.xaml`
+3. `README.md`: rubriken `(senaste: 0.9.x)` och en ny sektion `## 0.9.x – …` överst bland versionerna.
+4. Manualen `src/CNCStudio.Desktop/Help/Manual.md`.
+5. Den här filen: *Läget just nu* och, om något är kvar att göra, *Att titta på*.
+6. Commita och pusha direkt till `main`, utan gren, PR eller merge. Fråga inte om det.
+7. Markera lappen i Miro som grön, om ändringen har en lapp. Tavla: https://miro.com/app/board/uXjVEQi7CBs=
+   - fill `#eaf9ef`, stroke `#2dc75c`
+   - text "✓ Klart i 0.9.x (ej provat i Windows): …"
+
+## Datorerna
+- **Synkmapp:** `J:\Min enhet\Woodwork Main\CNC\CNCStudio` i Google Drive, inställd under Arkiv → Synkmapp. Där ligger Projekt, Verktyg, Material, Inställningar (maskinprofiler och makron) och Programversioner. Loggar och autosparningar stannar på varje dator.
+- **Git:** båda datorerna pushar direkt till `main`, så kör alltid `git pull` först.
+- **Datorn BJÖRNENS-TRÄ:**
+  - Repot ligger i `E:\Common Dev\CNCStudio`.
+  - Git-identiteten är satt globalt till `bthwoodwork`.
+  - gh är installerat och inloggat (`C:\Program Files\GitHub CLI\gh.exe`).
+  - Vid skärmstyrning ligger Claude-appens fönster över högra delen av huvudskärmen, ungefär x 2892–3428 och y 20–748 i fysiska pixlar. Det syns inte i skärmbilderna, så flytta CNC Studio till vänster om det.
+
+## Projektet "Zelda relief i ek"
+- **Fil:** `<synkmappen>\Projekt\Zelda relief i ek.cncstudio.json`. STL-filen `Examples/Zelda_relief_4-stl.stl` är inte incheckad.
+- **Material och relief:** ek 300 × 370 × 18 mm. Reliefen är 240 × 294,5 mm och 8 mm djup, mitt på skivan.
+- **Program 1:** grovfräsning med 6 mm rak fräs i 3 nivåer, 2,4 mm stegning och 0,5 mm kvar. Cirka 63 min.
+- **Program 2:** finfräsning med "Konisk spiralfräs R0,4 5,5°" (Ø0,8x25/70, S=6, 11° spetsvinkel) och 0,15 mm stegning. Cirka 5 h 50 min.
+- **Skärdata:** inga för ek. Standardvärdena gäller, 1500 / 400 mm/min och 18 000 varv/min. Prova på en spillbit först.
+
+## Att titta på (inte åtgärdat)
+- **Slitage och egen fräs:** körtid räknas bara när operationens fräs finns i biblioteket med exakt samma namn, och inget i appen visar när den inte gör det.
+- **Körtid i paus:** körtiden räknas från start, så tiden i en M0-paus kommer med.
+- **Återinläsning av DXF:** ramen hamnar 10 mm in, så appen varnar för att geometri ligger utanför materialet.
+- **Höjdkartans upplösning:** cellen är kortaste sidan / 600 (`Heightmap.CellFor`), cirka 0,4 mm för reliefen. Det sätter en gräns för detaljerna med en fin spets.
+- **Skaftet räknas inte i 3D-fräsningen:** konen antas fortsätta uppåt. Det spelar ingen roll för grunda reliefer.
+- **Radiefräsarna med styrlager** ligger som raka fräsar under "Radiefräsar", eftersom det inte finns någon radiefräsform. De ska inte användas för körbanor.
+- **Maskinprofiler i synkmappen:** två heter "Min maskin". Byt namn på den ena.
+- **Installera.txt** säger "från git-taggen v<version>", men inga taggar skapas.
+
+## Kvar på listorna i Miro
+- **Förslag:** allt är klart.
+- **Kanske senare:**
+  - Höjdkarta och autonivellering (kräver en 3D-touchprob).
+  - AI-assistent för 2D och 3D från en prompt (bara parkerad, ska inte byggas nu).
