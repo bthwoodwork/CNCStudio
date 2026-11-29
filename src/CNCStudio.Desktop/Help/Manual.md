@@ -302,6 +302,16 @@ När programmet är **klart**, **väntar** vid en paus i programmet (M0, t.ex. f
 
 Ljudet på datorn stängs av under **Maskin → Ljud vid klart, paus och larm**. Din egen Paus eller Stopp aviseras inte.
 
+## Simulera utan maskin
+
+**Simulera…** under Program spelar upp det laddade programmet, från projektet eller en G-code-fil, utan att något skickas till maskinen. Maskinvyn och 3D-vyn visar det som under en riktig körning: den körda delen i orange, materialet som fräses bort i 3D och en markör för fräsen.
+
+- **Spela och pausa** med knappen eller mellanslag. Välj hastighet, 1×–1000×, och dra i tidsreglaget för att hoppa fram eller tillbaka. **◀ Rad** och **Rad ▶** stegar en programrad i taget. Fönstret visar tid, rad med G-code, läge och matning.
+- **Tiden** räknas med programmets matning (F) och maskinens snabbhastigheter ($110–$112) för G0, utan acceleration. En verklig körning tar oftast något längre.
+- **En fil som GRBL inte kan köra,** till exempel med verktygsbyte (M6) eller borrcykler, kan ändå öppnas med *Simulera utan maskin*. Den laddas då bara för simulering och kan inte startas.
+- **Inget material i projektet?** Då föreslås material ur filen: från en kommentar `(STOCK/BLOCK,…)` eller programmets utbredning, med Z0 på ovansidan. Fräsen tas från en kommentar `(TOOL/MILL,…)` om filen har en. Ändringen kan ångras med Ctrl+Z.
+- **Simuleringen stängs** när ett annat program laddas eller en riktig körning startar.
+
 ## Starta från rad
 
 **Starta från rad…** börjar programmet längre fram, till exempel efter en del som redan är gjord. Välj rad, skriv radnumret eller hoppa till en del. Mitt i en fräsning börjar det på närmaste säkra punkt före raden, och fönstret visar hur maskinen kör in: Z upp, XY dit, spindeln på, ned och vidare.

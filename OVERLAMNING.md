@@ -3,9 +3,9 @@
 Den här filen ligger i repot och följer med via git till alla datorer. Läs den först i en ny session. **Uppdatera den i samma commit som varje ändring**, så att den alltid stämmer med `main`.
 
 ## Läget just nu
-- **Version:** 0.9.84 på `main`.
-- **Tester:** 764, alla gröna. Bygget har inga varningar.
-- **Senaste fristående bygge:** `Programversioner\CNC Studio 0.9.84` i synkmappen.
+- **Version:** 0.9.85 på `main`. Senast tillkom *Simulera…*: programmet spelas upp i maskinvyn och 3D-vyn utan maskin (`GCodePlayback`, `GCodeHints`, `SimulationWindow`).
+- **Tester:** 773, alla gröna. Bygget har inga varningar.
+- **Senaste fristående bygge:** `Programversioner\CNC Studio 0.9.84` i synkmappen. 0.9.85 är inte publicerad.
 - **Inte provkört på riktig maskin:** 3D-jobbet "Zelda relief i ek". Det är kontrollerat mot den riktiga maskinens $$ och mot simulerad GRBL (se 0.9.84 i README).
 
 ## Projektet
@@ -59,6 +59,7 @@ Den här filen ligger i repot och följer med via git till alla datorer. Läs de
 - **Radiefräsarna med styrlager** ligger som raka fräsar under "Radiefräsar", eftersom det inte finns någon radiefräsform. De ska inte användas för körbanor.
 - **Maskinprofiler i synkmappen:** två heter "Min maskin". Byt namn på den ena.
 - **Installera.txt** säger "från git-taggen v<version>", men inga taggar skapas.
+- **Simuleringen och en extern fil utan material:** efter stängning visar 3D-vyn orört material, eftersom projektet inte har egna körbanor. Informationsraden i 3D-panelen kan stå kvar med "Under körning …" tills vyn byggs om.
 
 ## Kvar på listorna i Miro
 - **Förslag:** allt är klart.

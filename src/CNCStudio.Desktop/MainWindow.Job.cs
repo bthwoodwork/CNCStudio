@@ -50,7 +50,7 @@ public partial class MainWindow
         }
         var result = job.Result;
         _jobLines = result.Lines;
-        _loadedExternalPath = null; _loadedExternal = false;
+        _loadedExternalPath = null; _loadedExternal = false; _loadedForSimulationOnly = false;
         _jobName = job.Count > 1 ? $"{_document.Name} – program {job.Number} av {job.Count} ({job.ToolLabel})" : _document.Name;
         _loadedEstimate = EstimateProgram(job);
         JobInfoText.Text = (note is null ? "" : note + "\n") + $"{_jobName}: {result.Lines.Count} rader." +
@@ -96,6 +96,7 @@ public partial class MainWindow
 
     private async void CheckJob_Click(object sender, RoutedEventArgs e)
     {
+        if (SimulationOnlyRefused("Kontrollkörning")) return;
         if (_jobLines is null || RequireIdle("Kontrollkörning") is not GrblClient g) return;
         CheckJobButton.IsEnabled = false;
         try
@@ -116,6 +117,7 @@ public partial class MainWindow
 
     private async void StartJob_Click(object sender, RoutedEventArgs e)
     {
+        if (SimulationOnlyRefused("Starta")) return;
         if (_runner is not null || _jobLines is null) return;
         if (_macroRunner is not null) { Error("Ett makro körs – vänta tills det är klart (eller stoppa det)."); return; }
         if (RequireIdle("Start") is not GrblClient g) return;
@@ -134,6 +136,7 @@ public partial class MainWindow
 
     private async Task RunJob(GrblClient g, int startIndex, IReadOnlyList<string>? preamble)
     {
+        EndSimulation();   // the real run takes over the views
         var runner = new JobRunner(g, _jobLines!, _jobStore);
         _runner = runner;
         UpdateKeepAwake();
@@ -245,6 +248,9 @@ public partial class MainWindow
     {
         if (StartJobButton is null) return;
         bool running = _runner is not null;
+        // A simulation belongs to the program it was started for, and never overlaps a real run.
+        if (_sim is not null && (running || !ReferenceEquals(_sim.Moves, JobPath))) EndSimulation();
+        if (SimulateButton is not null) SimulateButton.IsEnabled = !running && _jobLines is not null;
         LoadJobButton.IsEnabled = !running;
         if (OpenGCodeButton is not null) OpenGCodeButton.IsEnabled = !running && _macroRunner is null;
         CheckJobButton.IsEnabled = !running && _jobLines is not null && _grbl is not null;
@@ -259,12 +265,22 @@ public partial class MainWindow
         System.Windows.Controls.ToolTipService.SetShowOnDisabled(StartJobButton, true);
         PauseJobButton.IsEnabled = _grbl is not null;
         StopJobButton.IsEnabled = _grbl is not null;
+        if (_loadedForSimulationOnly && _jobLines is not null)
+        {
+            // A file GRBL cannot run: only the simulation, nothing that sends it to the machine.
+            CheckJobButton.IsEnabled = false;
+            if (StartFromLineButton is not null) StartFromLineButton.IsEnabled = false;
+            if (OutlineJobButton is not null) OutlineJobButton.IsEnabled = false;
+            StartJobButton.IsEnabled = false;
+            StartJobButton.ToolTip = "Filen är laddad bara för simulering – GRBL kan inte köra den.";
+        }
     }
 
     // ---- Start from a chosen line ----
 
     private async void StartFromLine_Click(object sender, RoutedEventArgs e)
     {
+        if (SimulationOnlyRefused("Starta från rad")) return;
         if (_runner is not null || _jobLines is null) return;
         if (_macroRunner is not null) { Error("Ett makro körs – vänta tills det är klart (eller stoppa det)."); return; }
         if (RequireIdle("Starta från rad") is not GrblClient g) return;
@@ -339,6 +355,7 @@ public partial class MainWindow
             "\nÅteruppta jobbet?";
         if (AppDialog.Show(this, text, "Återuppta jobb", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
         _jobLines = lines;
+        _loadedForSimulationOnly = false;
         _jobName = progress.Name;
         _loadedJob = null; _loadedEstimate = null;
         JobInfoText.Text = $"{_jobName}: {lines.Length} rader (återupptas).";

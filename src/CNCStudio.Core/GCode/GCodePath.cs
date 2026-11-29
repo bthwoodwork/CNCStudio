@@ -4,8 +4,11 @@ using System.Globalization;
 
 namespace CNCStudio.Core.GCode;
 
-/// <summary>One straight move of a program, in work coordinates (G54), with the line it comes from.</summary>
-public readonly record struct ProgramMove(int LineIndex, double X0, double Y0, double Z0, double X1, double Y1, double Z1, bool Rapid);
+/// <summary>
+/// One straight move of a program, in work coordinates (G54), with the line it comes from and the feed in force
+/// (mm/min, from the last F; 0 when none has been given yet – rapids ignore it).
+/// </summary>
+public readonly record struct ProgramMove(int LineIndex, double X0, double Y0, double Z0, double X1, double Y1, double Z1, bool Rapid, double Feed = 0);
 
 /// <summary>
 /// Reads the moves of a G-code program (G0/G1/G2/G3 with X Y Z, I J or R, G90/G91, G20/G21, G17–G19) so the
@@ -26,11 +29,12 @@ public static class GCodePath
         double x = 0, y = 0, z = 0;
         bool absolute = true, inches = false;
         int motion = 0, plane = 17;
+        double feed = 0;   // mm/min, modal like in GRBL (G94)
         for (int n = 0; n < lines.Count; n++)
         {
             var code = Strip(lines[n]);
             if (code.Length == 0 || code[0] == '$') continue;
-            double? nx = null, ny = null, nz = null, ci = null, cj = null, cr = null;
+            double? nx = null, ny = null, nz = null, ci = null, cj = null, cr = null, nf = null;
             bool g53 = false;
             int i = 0;
             while (i < code.Length)
@@ -57,8 +61,11 @@ public static class GCodePath
                     case 'I': ci = v; break;
                     case 'J': cj = v; break;
                     case 'R': cr = v; break;
+                    case 'F': nf = v; break;
                 }
             }
+            // F is modal and may stand on a line of its own; in inches mode it is inches per minute.
+            if (nf is double fv && fv > 0) feed = inches ? fv * 25.4 : fv;
             if (nx is null && ny is null && nz is null) continue;
             if (g53 || motion < 0) continue;                  // machine coordinates: not part of the drawing
             double k = inches ? 25.4 : 1;
@@ -85,11 +92,11 @@ public static class GCodePath
                     double qx = last ? tx : arc.Cx + arc.Radius * Math.Cos(a);
                     double qy = last ? ty : arc.Cy + arc.Radius * Math.Sin(a);
                     double qz = z + (tz - z) * t;
-                    list.Add(new ProgramMove(n, px, py, pz, qx, qy, qz, false));
+                    list.Add(new ProgramMove(n, px, py, pz, qx, qy, qz, false, feed));
                     px = qx; py = qy; pz = qz;
                 }
             }
-            else if (tx != x || ty != y || tz != z) list.Add(new ProgramMove(n, x, y, z, tx, ty, tz, motion == 0));
+            else if (tx != x || ty != y || tz != z) list.Add(new ProgramMove(n, x, y, z, tx, ty, tz, motion == 0, feed));
             x = tx; y = ty; z = tz;
         }
         return list;

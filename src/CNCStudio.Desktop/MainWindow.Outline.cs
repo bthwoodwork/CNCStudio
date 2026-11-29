@@ -14,6 +14,7 @@ public partial class MainWindow
 {
     private async void OutlineJob_Click(object sender, RoutedEventArgs e)
     {
+        if (SimulationOnlyRefused("Rita konturen")) return;
         if (_jobLines is null) { Error("Ladda ett program först (Ladda från projektet eller Öppna G-code-fil…)."); return; }
         if (_runner is not null || _macroRunner is not null) { Error("Ett program eller makro körs – vänta tills det är klart."); return; }
         if (RequireIdle("Rita konturen", dialog: true) is not GrblClient g) return;

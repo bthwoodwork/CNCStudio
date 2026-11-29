@@ -1,4 +1,4 @@
-﻿# CNC Studio – källkod (senaste: 0.9.84)
+﻿# CNC Studio – källkod (senaste: 0.9.85)
 
 ## 0.5.6 – CAM-kontroll av fastspänningar (XY)
 
@@ -265,6 +265,32 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
 **Tester:** 316 tester. Inte testad mot riktig maskin ännu.
 ### Release-bygge
 `powershell -ExecutionPolicy Bypass -File tools\publish.ps1` bygger en fristående `CNC Studio.exe` (ingen .NET-installation behövs) med `Installera.txt` till `<CNC Studio-mappen>\Programversioner\CNC Studio <version>`. CNC Studio-mappen är synkmappen (Arkiv → Synkmapp), annars Dokument\CNC Studio. En befintlig version skrivs aldrig över.
+
+## 0.9.85 – Simulering utan maskin
+
+- **Simulera…** i Program-panelen spelar upp det laddade programmet, från projektet eller en G-code-fil, utan att något skickas till maskinen. Maskinvyn och 3D-vyn återanvänds och visar programmet som under en riktig körning:
+  - den körda delen i orange,
+  - materialet som fräses bort i 3D,
+  - en markör för simuleringens fräs med Z.
+- **Simuleringsfönstret:**
+  - knappar för spela/paus (mellanslag), till början, till slutet och föregående/nästa rad,
+  - hastighet 1×–1000× och ett tidsreglage att dra i,
+  - tid, procent, rad med G-code, läge och matning.
+  - Fönstret stängs när ett annat program laddas eller en riktig körning startar.
+- **Tiden** (`GCodePlayback`) räknas som i tidsuppskattningen: G1 längs 3D-längden med programmets F, och G0 med den långsammaste axelns maxhastighet ($110–$112). Acceleration ingår inte. `GCodePath` läser nu matningen F, som är modal och kan stå på en egen rad, även i tum.
+- **Filer som GRBL inte kan köra** (M6, borrcykler …) kan ändå öppnas med *Simulera utan maskin*. De laddas bara för simulering: Starta, Kontrollkör, Starta från rad och Rita konturen är avstängda och säger varför.
+- **Material för simuleringen:** saknar projektet material föreslås ett ur filen (`GCodeHints`):
+  - från `(STOCK/BLOCK,b,l,h,…)` när programmet ryms på det,
+  - annars från programmets utbredning plus 5 mm.
+  - X0 Y0 hamnar i främre vänstra hörnet eller i mitten, och Z0 på ovansidan.
+  - Fräsen tas från `(TOOL/MILL,d,r,…)` och blir en kulfräs när r är halva diametern.
+- **Provat i appen** med en fil från ett annat CAM-program, med M6, på 5615 rader och cirka 44 min:
+  - materialet 170 × 145 × 21 mm kom från filen,
+  - fickorna fräses ur i 3D vid 100×,
+  - att hoppa bakåt bygger om materialet,
+  - stegning rad för rad fungerar,
+  - stängning återställer vyerna.
+- **Tester:** matningen i tolkningen, tid och läge åt båda hållen, start och slut, antagen matning, att ett eget program spelas upp på ungefär uppskattad tid, samt material och fräs ur filens kommentarer.
 
 ## 0.9.84 – Projektet följer maskinens profil, demomaskinen är 500 × 500
 

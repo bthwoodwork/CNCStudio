@@ -3,7 +3,7 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="clr-namespace:CNCStudio.Desktop"
  xmlns:ad="https://github.com/Dirkster99/AvalonDock"
- Title="CNC Studio 0.9.84 – verktygslist" Width="1500" Height="930" MinWidth="1060" MinHeight="650"
+ Title="CNC Studio 0.9.85 – verktygslist" Width="1500" Height="930" MinWidth="1060" MinHeight="650"
  KeyDown="Window_KeyDown" PreviewKeyDown="Window_PreviewKeyDown" PreviewKeyUp="Window_PreviewKeyUp" Deactivated="Window_Deactivated" Loaded="Window_Loaded" Closing="MainWindow_Closing"
  Background="#17212C" Foreground="#E8F1FA">
  <Window.Resources>
@@ -330,7 +330,10 @@
               <Button x:Name="CheckJobButton" Content="Kontrollkör ($C)" Click="CheckJob_Click" ToolTip="GRBL läser hela programmet utan att röra sig ($C) och rapporterar fel"/>
               <Button x:Name="OutlineJobButton" Content="Rita konturen…" Click="OutlineJob_Click" ToolTip="Fräsen åker runt programmets yttre gräns högt i luften, så att du ser att det ryms på materialet och går fri från fastspänningarna."/>
             </UniformGrid>
-          <Button x:Name="GCodeEditorButton" Content="G-code-editor…" Click="GCodeEditor_Click" ToolTip="Redigera den laddade filen (eller öppna en annan): text, spegla, rotera, flytta och kopior i rutnät. Ladda sedan resultatet för körning."/>
+          <UniformGrid Columns="2">
+              <Button x:Name="GCodeEditorButton" Content="G-code-editor…" Click="GCodeEditor_Click" ToolTip="Redigera den laddade filen (eller öppna en annan): text, spegla, rotera, flytta och kopior i rutnät. Ladda sedan resultatet för körning."/>
+              <Button x:Name="SimulateButton" Content="Simulera…" Click="Simulate_Click" IsEnabled="False" ToolTip="Spela upp det laddade programmet i maskinvyn och 3D-vyn utan maskin – ingenting skickas. Spela, pausa, välj hastighet och dra i tiden."/>
+            </UniformGrid>
           <Button x:Name="StartFromLineButton" Content="Starta från rad…" Click="StartFromLine_Click" IsEnabled="False" ToolTip="Börja programmet längre fram, t.ex. efter en avbruten eller redan gjord del – på närmaste säkra punkt före raden du väljer."/>
           <Separator Margin="0,8"/>
           <TextBlock Text="SENAST KÖRDA" FontSize="11" FontWeight="Bold" Foreground="#A5C0D9" Margin="2,0,0,4"/>

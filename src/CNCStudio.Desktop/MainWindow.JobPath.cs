@@ -56,6 +56,7 @@ public partial class MainWindow
         MachineCanvas.Children.Add(_jobTodoPath);
         MachineCanvas.Children.Add(_jobDonePath);
         UpdateJobPathGeometry();
+        AddSimMarker();
     }
 
     /// <summary>Work coordinates → machine view (stock-local design coordinates moved onto the table).</summary>
@@ -124,7 +125,8 @@ public partial class MainWindow
     private void UpdateLiveStock()
     {
         var path = JobPath;
-        bool live = path.Count > 0 && _document.HasMaterial && (_runner is not null || _jobPathIndex > 0);
+        // A simulation shows the material from the start (uncut), as a run does once it has started.
+        bool live = path.Count > 0 && _document.HasMaterial && (_runner is not null || _sim is not null || _jobPathIndex > 0);
         if (!live) { View3DPanel.ShowLiveStock(null, false); return; }
         if (_liveStock is null || !ReferenceEquals(_liveStockFor, path))
         {
@@ -151,6 +153,7 @@ public partial class MainWindow
     {
         note = null;
         if (_loadedJob?.Operations.FirstOrDefault(o => o.Analyzed)?.Operation is CamOperation op) return ToolSpec.Of(op);
+        if (_jobLines is { } lines && GCodeHints.Tool(lines) is ToolSpec fromFile) return fromFile;   // (TOOL/MILL,…) in the file
         var t = SelectedTool is { } s && s.Diameter > 0 ? new ToolSpec(s.Kind, s.Diameter, s.AngleDeg) : new ToolSpec(ToolKind.FlatEndMill, 3.175, 0);
         note = $"fräsen antas vara Ø {t.Diameter.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)} mm (filen säger inte vilken)";
         return t;

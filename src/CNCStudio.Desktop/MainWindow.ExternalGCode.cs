@@ -53,13 +53,18 @@ public partial class MainWindow
         var program = ExternalGCode.Analyze(text, name, RapidRate);
         if (!program.Ok)
         {
-            AppDialog.Show(this, $"\"{program.Name}\" kan inte köras med GRBL:\n\n" +
+            // It cannot run on the machine – but it can still be simulated (nothing is sent).
+            if (AppDialog.Choose(this, $"\"{program.Name}\" kan inte köras med GRBL:\n\n" +
                 string.Join("\n", program.Problems.Take(12).Select(p => "• " + p)) +
                 (program.Problems.Count > 12 ? $"\n• … och {program.Problems.Count - 12} till." : "") +
-                "\n\nVälj en GRBL-postprocessor i CAM-programmet och spara filen igen.",
-                "Öppna G-code", MessageBoxButton.OK, MessageBoxImage.Error);
+                "\n\nVälj en GRBL-postprocessor i CAM-programmet och spara filen igen.\n\n" +
+                "Du kan ändå simulera filen här, utan maskin: den laddas bara för simulering och kan inte startas.",
+                "Öppna G-code", new[] { ("Simulera utan maskin", MessageBoxResult.Yes), ("Stäng", MessageBoxResult.Cancel) },
+                MessageBoxImage.Error, MessageBoxResult.Cancel) == MessageBoxResult.Yes)
+                LoadForSimulationOnly(text, program.Name, path);
             return false;
         }
+        _loadedForSimulationOnly = false;
         var info = program.Info!;
         string text2 = $"{program.Name}\n\n{ExternalGCode.Summary(info)}\n\n" +
             (program.Warnings.Count > 0 ? "OBS:\n" + string.Join("\n", program.Warnings.Select(w => "• " + w)) + "\n\n" : "") +
