@@ -1,4 +1,4 @@
-# CNC Studio – källkod (senaste: 0.9.100)
+# CNC Studio – källkod (senaste: 0.9.101)
 
 ## 0.5.6 – CAM-kontroll av fastspänningar (XY)
 
@@ -265,6 +265,19 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
 **Tester:** 316 tester. Inte testad mot riktig maskin ännu.
 ### Release-bygge
 `powershell -ExecutionPolicy Bypass -File tools\publish.ps1` bygger en fristående `CNC Studio.exe` (ingen .NET-installation behövs) med `Installera.txt` till `<CNC Studio-mappen>\Programversioner\CNC Studio <version>`. CNC Studio-mappen är synkmappen (Arkiv → Synkmapp), annars Dokument\CNC Studio. En befintlig version skrivs aldrig över.
+
+## 0.9.101 – Finfräsningen hoppar över ytor i nivå med materialet
+
+- **Vad som ändrats:** 3D-finfräsningen fräser bara där modellen går under materialets ovansida. Ytor i nivå med materialet fräses inte automatiskt, till exempel den platta ovansidan runt en skål eller toppen på en relief. Fräsen gick tidigare över dem på materialytan utan att skära.
+- **Vill du plana först:** lägg en planfräsning (CAM → Planfräs hela materialet) före 3D-fräsningen. Modellens högsta punkt hamnar alltid på materialets yta.
+- **Banorna delas där det lönar sig:** en lång sträcka i nivå med materialet hoppas över. Fräsen lyfter kort och går direkt till nästa ställe, strax över materialet. Korta sträckor, som bandet längs formens kant eller en smal ås, rider fräsen över som förut. En sträcka hoppas bara över när omvägen längs ytan är minst 15 mm längre än vägen rakt över, så att ett lyft aldrig kostar mer än det sparar.
+- **Effekt:**
+  - **3D Test:** finfräsningen går från 10,9 m till 4,7 m bana, och programmet från cirka 11 till 8 minuter.
+  - **Zelda och Emboss:** oförändrade, eftersom de inte har några plana ytor i nivå med materialet.
+- **Tester:** 809, varav 3 nya:
+  - en skål i en platt ovansida finfräses bara i skålen, men hela skålen,
+  - länkarna går strax över materialet,
+  - en modell som fyller sin ruta är fortfarande ett sicksack.
 
 ## 0.9.100 – Ingen ny homing efter Stopp
 

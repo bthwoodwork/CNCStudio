@@ -12,7 +12,7 @@ namespace CNCStudio.Core;
 /// <item>Roughing (a 3D operation with a second tool): level by level, depth per pass deep, leaving
 /// <see cref="CamOperation.RoughAllowanceMm"/> on the surface (default <see cref="DefaultRoughAllowanceMm"/>); only where there is material left on that level (lifting between).</item>
 /// <item>Finishing (the second tool, usually a ball nose, or the only tool): one zig-zag over the whole model following
-/// the surface, small stepover.</item>
+/// the surface, small stepover – only where the model goes below the material's top (surfaces level with it are not cut).</item>
 /// </list>
 /// Paths have a Z per point (<see cref="ContourPreview.PathZ"/>).
 /// </summary>
@@ -135,13 +135,55 @@ public static class Carve3DToolpaths
             links.Add(linkTop);
         }
 
+        // Finishing: only where the tool goes below the material's top. Surfaces level with the material (a flat top
+        // around a bowl, the top of a relief) are left alone – to face the material first, plane it before (Planfräsning).
+        // The zig-zag is cut into runs there; between runs the tool crosses just above the material top (never higher than 0).
+        // A stretch level with the material is skipped only when that wins time: a link costs a lift and a plunge
+        // (about 15 mm of feed at the usual plunge rate), so the stretch along the surface must be that much longer than
+        // the straight way across. Short stretches – the band along the shape's edge, a narrow ridge – are ridden over
+        // at the surface as before, without lifting.
+        const double SurfaceEps = 0.01, LiftWorthMm = 15;
+        static double Length(List<(double X, double Y, double Z)> p, int from, int to)
+        {
+            double len = 0;
+            for (int i = from + 1; i <= to; i++) len += Math.Sqrt((p[i].X - p[i - 1].X) * (p[i].X - p[i - 1].X) + (p[i].Y - p[i - 1].Y) * (p[i].Y - p[i - 1].Y));
+            return len;
+        }
+        void AddBelowSurface(List<(double X, double Y, double Z)> pts)
+        {
+            if (linksPossible) BoundFor(0);                 // nothing is higher than the material's top
+            var run = new List<(double X, double Y, double Z)>();
+            int i = 0;
+            while (i < pts.Count)
+            {
+                if (pts[i].Z < -SurfaceEps) { run.Add(pts[i]); i++; continue; }
+                // A stretch at the surface from i to j-1.
+                int j = i;
+                while (j < pts.Count && pts[j].Z >= -SurfaceEps) j++;
+                bool leading = run.Count == 0, trailing = j >= pts.Count;
+                if (leading || trailing)
+                {
+                    if (!leading) run.Add(pts[i]);                      // end on the surface where the cut ends
+                    else if (!trailing) run.Add(pts[j - 1]);            // start on the surface where the cut begins
+                }
+                else
+                {
+                    double along = Length(pts, i - 1, j), straight = Math.Sqrt((pts[j].X - pts[i - 1].X) * (pts[j].X - pts[i - 1].X) + (pts[j].Y - pts[i - 1].Y) * (pts[j].Y - pts[i - 1].Y));
+                    if (along - straight < LiftWorthMm) run.AddRange(pts.GetRange(i, j - i));   // ride over it
+                    else { run.Add(pts[i]); Add(run, link: true); run = new() { pts[j - 1] }; }
+                }
+                i = j;
+            }
+            Add(run, link: true);
+        }
+
         var levels = new List<double>();
         if (finish && op.Kind == CamOperationKind.Carve3DFinish) levels.Add(model.DepthMm);
         else { for (double d = op.DepthPerPass; d < model.DepthMm - 1e-9; d += op.DepthPerPass) levels.Add(d); levels.Add(model.DepthMm); }
 
         if (finish && levels.Count == 1 && angle != 0)
         {
-            // One zig-zag over everything with the rows at an angle to X: rows across the rectangle, each clipped to it,
+            // A zig-zag over everything with the rows at an angle to X: rows across the rectangle, each clipped to it,
             // the step between rows along its edge following the surface.
             double vMin = v0, vMax = v1;
             var pts = new List<(double, double, double)>();
@@ -175,11 +217,11 @@ public static class Carve3DToolpaths
                 foreach (double t in ts) { var p = P(t); pts.Add((p.X, p.Y, Tip(p.X, p.Y) + allowance)); }
                 last = P(ts[^1]);
             }
-            Add(pts);
+            AddBelowSurface(pts);
         }
         else if (finish && levels.Count == 1)
         {
-            // One zig-zag over everything, the step between rows following the surface too.
+            // A zig-zag over everything, the step between rows following the surface too.
             var pts = new List<(double, double, double)>();
             for (int k = 0; k < rows.Count; k++)
             {
@@ -191,7 +233,7 @@ public static class Carve3DToolpaths
                     for (double y = rows[k] + sample; y < rows[k + 1] - 1e-9; y += sample) pts.Add((xe, y, Tip(xe, y) + allowance));
                 }
             }
-            Add(pts);
+            AddBelowSurface(pts);
         }
         else
         {

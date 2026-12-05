@@ -75,10 +75,18 @@ public class Carve3DAngleTests
     public void Zero_degrees_is_unchanged()
     {
         var s = Shape();
-        var a = Carve3DToolpaths.Generate(s, Finish(s, 0), 18).Centerlines[0];
-        var b = Carve3DToolpaths.Generate(s, Finish(s, 180), 18).Centerlines[0];
-        Assert.Equal(a, b);
-        Assert.Equal(s.Y, a[0].Y, 6);                                // first row along X at the shape's edge, as before
+        var a = Carve3DToolpaths.Generate(s, Finish(s, 0), 18).Centerlines;
+        var b = Carve3DToolpaths.Generate(s, Finish(s, 180), 18).Centerlines;
+        Assert.Equal(a.SelectMany(x => x), b.SelectMany(x => x));
+        // The rows run along X (the steps between them along the edge are short and in Y).
+        double alongX = 0, total = 0;
+        foreach (var c in a)
+            for (int i = 1; i < c.Count; i++)
+            {
+                double dx = c[i].X - c[i - 1].X, dy = c[i].Y - c[i - 1].Y, len = Math.Sqrt(dx * dx + dy * dy);
+                total += len; if (Math.Abs(dy) < 1e-9) alongX += len;
+            }
+        Assert.True(alongX > 0.9 * total);
     }
 
     private static CamOperation Rough(DesignShape s, double angle) => new()
