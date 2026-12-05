@@ -23,6 +23,8 @@ public partial class View3DPanel : UserControl
     private readonly LinesVisual3D _cuts = new() { Color = Color.FromRgb(46, 155, 255), Thickness = 1.4 };
     private readonly LinesVisual3D _plunges = new() { Color = Color.FromRgb(255, 176, 0), Thickness = 1.4 };
     private readonly LinesVisual3D _rapids = new() { Color = Color.FromRgb(255, 77, 77), Thickness = 1.0 };
+    /// <summary>Feed moves above the material (short lifts between runs, the start of a plunge): moving, not cutting.</summary>
+    private readonly LinesVisual3D _airFeed = new() { Color = Color.FromRgb(190, 160, 255), Thickness = 1.0 };
     private readonly ModelVisual3D _fixtures = new();
     private readonly ModelVisual3D _zero = new();
     private readonly ModelVisual3D _table = new();
@@ -237,7 +239,7 @@ public partial class View3DPanel : UserControl
         if (_shownKey == key) return;
         _simulation?.Cancel();
         _stock.Content = null; _fixtures.Children.Clear(); _zero.Children.Clear();
-        _cuts.Points = new Point3DCollection(); _plunges.Points = new Point3DCollection(); _rapids.Points = new Point3DCollection();
+        _cuts.Points = new Point3DCollection(); _plunges.Points = new Point3DCollection(); _rapids.Points = new Point3DCollection(); _airFeed.Points = new Point3DCollection();
         _stockW = _stockL = 0; _stockRuler.Children.Clear(); BuildSelectionMark();
         BuildTable(doc);
         Layer_Changed(this, new RoutedEventArgs());
@@ -462,14 +464,26 @@ public partial class View3DPanel : UserControl
     {
         double l = doc.MaterialHeight;
         Point3D P(double x, double y, double z) => new(x, l - y, z);
-        var cuts = new Point3DCollection(); var plunges = new Point3DCollection(); var rapids = new Point3DCollection();
+        var cuts = new Point3DCollection(); var plunges = new Point3DCollection(); var rapids = new Point3DCollection(); var air = new Point3DCollection();
         foreach (var m in report.Motion.Moves)
         {
             if (m.Kind == MoveKind.Rapid) { rapids.Add(P(m.X0, m.Y0, m.Z0)); rapids.Add(P(m.X1, m.Y1, m.Z1)); continue; }
             if (!m.FollowsPath)
             {
-                var target = m.MovesXY ? cuts : plunges;
-                target.Add(P(m.X0, m.Y0, m.Z0)); target.Add(P(m.X1, m.Y1, m.Z1));
+                // A feed move between the cuts: the part above the material surface (Z 0) only moves the tool – drawn in
+                // its own colour, so a short lift does not look like a cut; the part below cuts (a plunge or a link in a pocket).
+                var a = (X: m.X0, Y: m.Y0, Z: m.Z0); var b = (X: m.X1, Y: m.Y1, Z: m.Z1);
+                var inMaterial = m.MovesXY ? cuts : plunges;
+                if (Math.Min(a.Z, b.Z) >= 0) { air.Add(P(a.X, a.Y, a.Z)); air.Add(P(b.X, b.Y, b.Z)); }
+                else if (Math.Max(a.Z, b.Z) <= 0) { inMaterial.Add(P(a.X, a.Y, a.Z)); inMaterial.Add(P(b.X, b.Y, b.Z)); }
+                else
+                {
+                    double t = a.Z / (a.Z - b.Z);
+                    var s = (X: a.X + (b.X - a.X) * t, Y: a.Y + (b.Y - a.Y) * t);
+                    var high = a.Z > 0 ? a : b; var low = a.Z > 0 ? b : a;
+                    air.Add(P(high.X, high.Y, high.Z)); air.Add(P(s.X, s.Y, 0));
+                    inMaterial.Add(P(s.X, s.Y, 0)); inMaterial.Add(P(low.X, low.Y, low.Z));
+                }
                 continue;
             }
             var r = report.Operations[m.OperationIndex];
@@ -490,7 +504,7 @@ public partial class View3DPanel : UserControl
                 cuts.Add(P(slice[i - 1].X, slice[i - 1].Y, z0)); cuts.Add(P(slice[i].X, slice[i].Y, z1));
             }
         }
-        _cuts.Points = cuts; _plunges.Points = plunges; _rapids.Points = rapids;
+        _cuts.Points = cuts; _plunges.Points = plunges; _rapids.Points = rapids; _airFeed.Points = air;
     }
 
     private void BuildFixtures(CncDocument doc)
@@ -744,6 +758,7 @@ public partial class View3DPanel : UserControl
         SetVisible(_tool, liveTool);
         SetVisible(_jobTool, _jobActive && !liveTool);
         SetVisible(_rapids, ShowRapids.IsChecked == true);
+        SetVisible(_airFeed, ShowRapids.IsChecked == true && !_jobActive);
         SetVisible(_fixtures, ShowFixtures.IsChecked == true);
         SetVisible(_table, ShowTable?.IsChecked == true);
         SetVisible(_tableRuler, ShowTableRulerBox?.IsChecked == true && ShowTable?.IsChecked == true);

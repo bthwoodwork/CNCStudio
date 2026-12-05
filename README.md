@@ -1,4 +1,4 @@
-# CNC Studio – källkod (senaste: 0.9.97)
+# CNC Studio – källkod (senaste: 0.9.98)
 
 ## 0.5.6 – CAM-kontroll av fastspänningar (XY)
 
@@ -265,6 +265,19 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
 **Tester:** 316 tester. Inte testad mot riktig maskin ännu.
 ### Release-bygge
 `powershell -ExecutionPolicy Bypass -File tools\publish.ps1` bygger en fristående `CNC Studio.exe` (ingen .NET-installation behövs) med `Installera.txt` till `<CNC Studio-mappen>\Programversioner\CNC Studio <version>`. CNC Studio-mappen är synkmappen (Arkiv → Synkmapp), annars Dokument\CNC Studio. En befintlig version skrivs aldrig över.
+
+## 0.9.98 – Matning i luften får egen färg i 3D
+
+- **Lila linjer:** 3D-vyn ritar matning i luften med en egen ljuslila färg, så att den inte ser ut som skär. Det gäller:
+  - de korta lyften mellan banorna,
+  - delen av en nedmatning som ligger ovanför materialet.
+- **Färgerna nu:**
+  - blå = skär,
+  - gul = ned/upp i materialet,
+  - lila = matning i luften,
+  - röd = snabbförflyttning.
+- **Kryssrutan *Snabbförflyttningar*** heter nu *Förflyttningar i luften* och tänder och släcker både röda och lila linjer.
+- **Inte provat i appen:** bygget har inga fel eller varningar, men felsökningsversionen var öppen med projekt.
 
 ## 0.9.97 – Datorns egen kopia av synkmappen hålls uppdaterad
 
