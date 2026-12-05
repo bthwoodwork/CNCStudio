@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using CNCStudio.Core;
+using CNCStudio.Core.Grbl;
 
 namespace CNCStudio.Desktop;
 
@@ -45,11 +46,84 @@ public partial class MainWindow
     /// <summary>From the status reports: the running program went into Hold without Paus being pressed – an M0 in the program.</summary>
     private void NoticeHold(string? before, string now)
     {
-        if (now != "Hold") { if (now == "Run") _userPaused = false; return; }
+        if (now != "Hold")
+        {
+            if (now == "Run") _userPaused = false;
+            if (_pauseWindow is not null)
+            {
+                ClosePauseWindow();
+                if (now == "Run" && _runner is not null) StatusText.Text = "Programmet körs.";
+            }
+            return;
+        }
         if (before == "Hold" || _runner is null || _userPaused) return;
-        Notify(NoticeKind.Pause, _document.Machine.Spindle == SpindleControl.Manual
-            ? "Programmet väntar (M0) – starta fräsen och tryck Fortsätt."
-            : "Programmet väntar (M0) – tryck Fortsätt när du är klar.");
+        var text = PauseText();
+        StatusText.Text = "PAUSAD – " + text;
+        Notify(NoticeKind.Pause, "Programmet väntar (M0) – " + text);
+        ShowPauseWindow(text);
+    }
+
+    /// <summary>What the program's M0 pause asks for: from its comment (the spindle speed when the spindle is run by hand).</summary>
+    private string PauseText()
+    {
+        bool manual = _document.Machine.Spindle == SpindleControl.Manual;
+        string? rpm = null;
+        if (_jobLines is { } lines && _runner is { } r)
+            for (int i = Math.Min(r.AckedLines, lines.Count) - 1; i >= 0; i--)
+                if (lines[i].Contains("PAUS:", StringComparison.Ordinal))
+                {
+                    var m = System.Text.RegularExpressions.Regex.Match(lines[i], @"(\d+)\s*varv");
+                    if (m.Success) rpm = m.Groups[1].Value;
+                    break;
+                }
+        return manual
+            ? $"starta fräsen{(rpm is null ? "" : $" och ställ den på {rpm} varv/min")}, och klicka sedan Fortsätt."
+            : "klicka Fortsätt när du är klar.";
+    }
+
+    private Window? _pauseWindow;
+
+    /// <summary>
+    /// The program's M0 pause in a box of its own over the window (it is easy to miss in the Körning panel): what to do,
+    /// and Fortsätt. The box closes by itself when the program runs on – from here, the panel, the phone or the gamepad.
+    /// </summary>
+    private void ShowPauseWindow(string text)
+    {
+        ClosePauseWindow();
+        var ink = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE8, 0xF1, 0xFA));
+        var go = new System.Windows.Controls.Button { Content = "▶ Fortsätt programmet", Padding = new Thickness(16, 7, 16, 7), Margin = new Thickness(0, 0, 8, 0), IsDefault = true,
+            Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2E, 0x7D, 0xD7)), Foreground = System.Windows.Media.Brushes.White };
+        var wait = new System.Windows.Controls.Button { Content = "Stäng – jag fortsätter själv", Padding = new Thickness(12, 7, 12, 7), IsCancel = true };
+        var w = new Window
+        {
+            Title = "Programmet väntar", Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner, SizeToContent = SizeToContent.WidthAndHeight,
+            ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Topmost = true,
+            Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x17, 0x21, 0x2C)),
+            Content = new System.Windows.Controls.StackPanel { Margin = new Thickness(22), MaxWidth = 460, Children =
+            {
+                new System.Windows.Controls.TextBlock { Text = "⏸ PAUSAD", FontSize = 20, FontWeight = FontWeights.Bold, Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0xD3, 0x9F)) },
+                new System.Windows.Controls.TextBlock { Text = "Programmet väntar vid en paus (M0) – " + text, TextWrapping = TextWrapping.Wrap, FontSize = 14, Foreground = ink, Margin = new Thickness(0, 8, 0, 4) },
+                new System.Windows.Controls.TextBlock { Text = "Maskinen står still tills du fortsätter. Rutan stängs själv när programmet kör vidare.", TextWrapping = TextWrapping.Wrap, FontSize = 11.5,
+                    Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8C, 0xA3, 0xBA)), Margin = new Thickness(0, 0, 0, 14) },
+                new System.Windows.Controls.StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, Children = { go, wait } },
+            } },
+        };
+        go.Click += (_, _) =>
+        {
+            if (Grbl is GrblClient g && g.LastStatus?.State == "Hold") g.SendRealtime(GrblProtocol.CycleStartResume);
+            ClosePauseWindow();
+        };
+        wait.Click += (_, _) => ClosePauseWindow();
+        w.Closed += (_, _) => { if (ReferenceEquals(_pauseWindow, w)) _pauseWindow = null; };
+        _pauseWindow = w;
+        w.Show();
+    }
+
+    private void ClosePauseWindow()
+    {
+        var w = _pauseWindow;
+        _pauseWindow = null;
+        try { w?.Close(); } catch (Exception) { }
     }
 
     private void NotifySound_Click(object sender, RoutedEventArgs e)

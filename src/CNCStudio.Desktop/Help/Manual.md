@@ -293,7 +293,7 @@ Under **Körning**:
 
 Medan programmet kör kan du ändra **matning** och **spindel** (−10/−1/100/+1/+10 %) och **snabbgång** (25/50/100 %), och slå på/av spindel och kylning.
 
-Styrs fräsen för hand pausar programmet med M0 där spindeln ska startas eller ställas om – starta fräsen och tryck Fortsätt.
+Styrs fräsen för hand pausar programmet med M0 där spindeln ska startas eller ställas om. Då visas en ruta *Programmet väntar* med varvtalet, och statusraden säger PAUSAD – starta fräsen och klicka **Fortsätt programmet** (eller Fortsätt i Körning). Rutan stängs själv när programmet kör vidare.
 
 ## Avisering
 

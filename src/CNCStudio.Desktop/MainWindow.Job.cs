@@ -239,9 +239,7 @@ public partial class MainWindow
         bool hold = s.State == "Hold";
         PauseJobButton.Content = hold ? "▶ Fortsätt" : "❚❚ Paus";
         if (hold && _runner is not null && s.SubState == "0")
-            JobProgressText.Text = "PAUSAD. " + (_document.Machine.Spindle == SpindleControl.Manual
-                ? "Om programmet väntar på fräsen (M0): starta fräsen, ställ varvtalet och klicka Fortsätt."
-                : "Klicka Fortsätt för att köra vidare.");
+            JobProgressText.Text = _userPaused ? "PAUSAD. Klicka Fortsätt för att köra vidare." : "PAUSAD vid M0 – " + PauseText();
     }
 
     private void UpdateJobButtons()

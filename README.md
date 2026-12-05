@@ -1,4 +1,4 @@
-# CNC Studio – källkod (senaste: 0.9.98)
+# CNC Studio – källkod (senaste: 0.9.99)
 
 ## 0.5.6 – CAM-kontroll av fastspänningar (XY)
 
@@ -265,6 +265,17 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
 **Tester:** 316 tester. Inte testad mot riktig maskin ännu.
 ### Release-bygge
 `powershell -ExecutionPolicy Bypass -File tools\publish.ps1` bygger en fristående `CNC Studio.exe` (ingen .NET-installation behövs) med `Installera.txt` till `<CNC Studio-mappen>\Programversioner\CNC Studio <version>`. CNC Studio-mappen är synkmappen (Arkiv → Synkmapp), annars Dokument\CNC Studio. En befintlig version skrivs aldrig över.
+
+## 0.9.99 – Tydlig paus när programmet väntar på fräsen
+
+- **Bakgrund:** när fräsen styrs för hand pausar programmet (M0) så att du kan starta fräsmotorn. Pausen syntes bara i Körning-panelen, medan statusraden fortsatte att säga *Programmet körs*.
+- **Statusraden** säger nu *PAUSAD – starta fräsen och ställ den på 18000 varv/min, och klicka sedan Fortsätt.* Varvtalet hämtas från programmets paus. När programmet kör vidare står det *Programmet körs.* igen.
+- **En egen ruta** visas över fönstret med *▶ Fortsätt programmet* och *Stäng – jag fortsätter själv*.
+  - Rutan stängs av sig själv när programmet kör vidare, oavsett om du fortsätter från panelen, mobilen eller spelkontrollen.
+  - Den stängs också om programmet stoppas.
+- **Ljudet** och den blinkande knappen i aktivitetsfältet finns kvar som förut.
+- **Körning-panelen** visar samma text med varvtal. Har du själv tryckt Paus står det bara *Klicka Fortsätt*.
+- **Inte provat i appen:** bygget har inga fel eller varningar, men en CNC Studio var öppen.
 
 ## 0.9.98 – Matning i luften får egen färg i 3D
 
