@@ -277,7 +277,7 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
   - lila = matning i luften,
   - röd = snabbförflyttning.
 - **Kryssrutan *Snabbförflyttningar*** heter nu *Förflyttningar i luften* och tänder och släcker både röda och lila linjer.
-- **Inte provat i appen:** bygget har inga fel eller varningar, men felsökningsversionen var öppen med projekt.
+- **Provat i appen** med 3D Test: de korta lyften vid skålens kant syns lila.
 
 ## 0.9.97 – Datorns egen kopia av synkmappen hålls uppdaterad
 
