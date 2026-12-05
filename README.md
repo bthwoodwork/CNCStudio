@@ -1,4 +1,4 @@
-# CNC Studio – källkod (senaste: 0.9.99)
+# CNC Studio – källkod (senaste: 0.9.100)
 
 ## 0.5.6 – CAM-kontroll av fastspänningar (XY)
 
@@ -266,6 +266,21 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
 ### Release-bygge
 `powershell -ExecutionPolicy Bypass -File tools\publish.ps1` bygger en fristående `CNC Studio.exe` (ingen .NET-installation behövs) med `Installera.txt` till `<CNC Studio-mappen>\Programversioner\CNC Studio <version>`. CNC Studio-mappen är synkmappen (Arkiv → Synkmapp), annars Dokument\CNC Studio. En befintlig version skrivs aldrig över.
 
+## 0.9.100 – Ingen ny homing efter Stopp
+
+- **Felet:** efter **Stopp** krävde CNC Studio homing innan programmet kunde startas igen. Det behövs inte. Stopp gör först *feed hold*, väntar tills maskinen står still (Hold:0) och skickar sedan reset, och då behåller GRBL sin position. Men CNC Studio tolkade varje reset från GRBL som "positionen kan vara förlorad".
+- **Rättning:** Stopp talar om när maskinen stod still vid resetten, och då behålls *homad*. Homing krävs fortfarande om resetten kom mitt i en rörelse, eller vid larm, strömavbrott och Återställ (Ctrl+X).
+- **Text efter Stopp:** det står nu till exempel *Stoppad vid rad 592 av 1920. Starta kör programmet från början; Starta från rad… fortsätter där du vill.* Tidigare kunde en sen förloppsrapport skriva över texten så att panelen bara visade "Rad 592 av 1920".
+- **Statusraden efter paus:** när programmet fortsätter efter pausen för fräsen står det *Programmet körs.* igen, även om pausrutan stängts först.
+- **Provat i appen med demomaskinen:**
+  1. homing,
+  2. start av 3D Test,
+  3. pausrutan med 18000 varv/min,
+  4. Fortsätt,
+  5. Stopp,
+  6. Starta igen, som nu går direkt till startfrågan utan homing.
+- **Tester:** 806. Stopptestet kontrollerar också att anroparen får veta att maskinen stod still.
+
 ## 0.9.99 – Tydlig paus när programmet väntar på fräsen
 
 - **Bakgrund:** när fräsen styrs för hand pausar programmet (M0) så att du kan starta fräsmotorn. Pausen syntes bara i Körning-panelen, medan statusraden fortsatte att säga *Programmet körs*.
@@ -275,7 +290,7 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
   - Den stängs också om programmet stoppas.
 - **Ljudet** och den blinkande knappen i aktivitetsfältet finns kvar som förut.
 - **Körning-panelen** visar samma text med varvtal. Har du själv tryckt Paus står det bara *Klicka Fortsätt*.
-- **Inte provat i appen:** bygget har inga fel eller varningar, men en CNC Studio var öppen.
+- **Provat i appen** med demomaskinen i 0.9.100: rutan visar varvtalet och stängs när man fortsätter.
 
 ## 0.9.98 – Matning i luften får egen färg i 3D
 

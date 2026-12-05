@@ -66,8 +66,11 @@ public partial class MainWindow
         client.LineReceived += line =>
         {
             Log("← " + GrblSettings.Describe(line));
-            // An alarm or a reset (welcome) means the position may be lost: hide the tool until homed again.
-            if (line.Kind is GrblLineKind.Alarm or GrblLineKind.Welcome)
+            // An alarm or a reset (welcome) means the position may be lost: hide the tool until homed again. Not the reset
+            // of Stopp when the machine already stood still (feed hold reached Hold:0) – GRBL keeps its position then.
+            bool keptByStop = line.Kind == GrblLineKind.Welcome && _cleanResetPending;
+            if (line.Kind is GrblLineKind.Alarm or GrblLineKind.Welcome) _cleanResetPending = false;
+            if (line.Kind is GrblLineKind.Alarm || (line.Kind == GrblLineKind.Welcome && !keptByStop))
                 Dispatcher.BeginInvoke(() => { _homedThisSession = false; if (_machineView) RenderMachine(refreshCam: false); });
             if (line.Kind is GrblLineKind.Alarm) Dispatcher.BeginInvoke(() =>
             {

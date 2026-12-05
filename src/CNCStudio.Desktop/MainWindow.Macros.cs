@@ -138,6 +138,6 @@ public partial class MainWindow
     {
         if (_macroRunner is not { } r) return;
         StopMacroButton.IsEnabled = false;
-        await r.StopAsync();
+        await r.StopAsync(still => _cleanResetPending = still);
     }
 }

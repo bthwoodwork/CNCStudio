@@ -161,13 +161,16 @@ public class JobRunnerTests
         var runner = new JobRunner(client, lines, null);
         var run = runner.RunAsync();
         await Task.Delay(400);
-        await runner.StopAsync();
+        bool? told = null;
+        bool kept = await runner.StopAsync(still => told = still);
         var result = await run;
         Assert.Equal(JobOutcome.Stopped, result.Outcome);
+        Assert.True(kept);                                                   // stood still at the reset …
+        Assert.True(told);                                                   // … and the caller was told before it was sent
         await Task.Delay(100);
         var s = await client.RequestStatusAsync(TimeSpan.FromSeconds(1));
         Assert.Equal("Idle", s!.State);                                      // no alarm: reset while not moving
-        Assert.True(sim.Snapshot().Homed);
+        Assert.True(sim.Snapshot().Homed);                                   // so no new homing is needed
         client.Dispose();
     }
 }

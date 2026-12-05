@@ -103,20 +103,28 @@ public sealed class JobRunner
     public void Pause() => _client.SendRealtime(GrblProtocol.FeedHold);
     public void Resume() => _client.SendRealtime(GrblProtocol.CycleStartResume);
 
-    /// <summary>Feed hold, wait until stopped (Hold:0 or Idle), then soft reset. Position is kept.</summary>
-    public async Task StopAsync()
+    /// <summary>
+    /// Feed hold, wait until stopped (Hold:0 or Idle), then soft reset. Position is kept – GRBL loses it only when reset
+    /// during motion. Returns (and tells <paramref name="beforeReset"/>, just before the reset is sent) whether the machine
+    /// stood still at the reset, so the caller knows the reset that follows keeps the homed position.
+    /// </summary>
+    public async Task<bool> StopAsync(Action<bool>? beforeReset = null)
     {
         _stopRequested = true;
-        if (!_client.IsConnected) return;
+        if (!_client.IsConnected) return false;
         _client.SendRealtime(GrblProtocol.FeedHold);
+        bool still = false;
         var until = DateTime.UtcNow + TimeSpan.FromSeconds(20);
         while (DateTime.UtcNow < until)
         {
             var s = await _client.RequestStatusAsync(TimeSpan.FromSeconds(1));
-            if (s is not null && (s.State == "Idle" || s.State == "Alarm" || (s.State == "Hold" && s.SubState == "0"))) break;
+            if (s is not null && (s.State == "Idle" || (s.State == "Hold" && s.SubState == "0"))) { still = true; break; }
+            if (s is not null && s.State == "Alarm") break;
             await Task.Delay(100);
         }
+        beforeReset?.Invoke(still);
         _client.SendRealtime(GrblProtocol.SoftReset);
+        return still;
     }
 
     private JobResult Done(JobOutcome outcome, string message)

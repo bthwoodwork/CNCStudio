@@ -49,15 +49,13 @@ public partial class MainWindow
         if (now != "Hold")
         {
             if (now == "Run") _userPaused = false;
-            if (_pauseWindow is not null)
-            {
-                ClosePauseWindow();
-                if (now == "Run" && _runner is not null) StatusText.Text = "Programmet körs.";
-            }
+            ClosePauseWindow();
+            if (_waitingAtM0) { _waitingAtM0 = false; if (now == "Run" && _runner is not null) StatusText.Text = "Programmet körs."; }
             return;
         }
         if (before == "Hold" || _runner is null || _userPaused) return;
         var text = PauseText();
+        _waitingAtM0 = true;
         StatusText.Text = "PAUSAD – " + text;
         Notify(NoticeKind.Pause, "Programmet väntar (M0) – " + text);
         ShowPauseWindow(text);
@@ -82,6 +80,8 @@ public partial class MainWindow
     }
 
     private Window? _pauseWindow;
+    /// <summary>The program waits at its M0: the status bar says so until it runs on (also when the box was closed first).</summary>
+    private bool _waitingAtM0;
 
     /// <summary>
     /// The program's M0 pause in a box of its own over the window (it is easy to miss in the Körning panel): what to do,

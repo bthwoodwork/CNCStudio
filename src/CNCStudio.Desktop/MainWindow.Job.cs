@@ -140,7 +140,8 @@ public partial class MainWindow
         var runner = new JobRunner(g, _jobLines!, _jobStore);
         _runner = runner;
         UpdateKeepAwake();
-        runner.ProgressChanged += () => Dispatcher.BeginInvoke(() => ShowJobProgress(runner));
+        // Only while it runs: a late progress report must not write over the result (Stoppad vid rad …).
+        runner.ProgressChanged += () => Dispatcher.BeginInvoke(() => { if (ReferenceEquals(_runner, runner)) ShowJobProgress(runner); });
         UpdateJobButtons();
         RecoveryBanner.Visibility = Visibility.Collapsed;
         StatusText.Text = startIndex == 0 ? "Programmet körs." : $"Programmet körs från rad {startIndex + 1}.";
@@ -150,15 +151,20 @@ public partial class MainWindow
         var due = LogJob(started, result, runner.TotalLines, resumed: startIndex > 0);
         var wear = RecordToolWear(started);
         _runner = null;
+        _waitingAtM0 = false; ClosePauseWindow();
         UpdateKeepAwake();
         ShowJobProgress(runner);
         UpdateJobButtons();
-        JobProgressText.Text = result.Message;
-        StatusText.Text = result.Message;
+        // Stopped: say where, and that Starta runs from the start again (the bar stays where the program was stopped).
+        var message = result.Outcome == JobOutcome.Stopped
+            ? $"Stoppad vid rad {result.AckedLines} av {runner.TotalLines}. Starta kör programmet från början; Starta från rad… fortsätter där du vill."
+            : result.Message;
+        JobProgressText.Text = message;
+        StatusText.Text = message;
         // The user's own G-code after the program: to the end, or after Stoppa (not after an error – the machine is in alarm).
         if (result.Outcome is JobOutcome.Finished or JobOutcome.Stopped)
         {
-            var text = result.Message;
+            var text = message;
             await RunTriggeredMacro(g, result.Outcome == JobOutcome.Finished ? MacroTrigger.JobEnd : MacroTrigger.JobStopped);
             JobProgressText.Text = text;
         }
@@ -202,6 +208,9 @@ public partial class MainWindow
         }
     }
 
+    /// <summary>Stopp is resetting GRBL with the machine standing still: the reset that follows keeps the homed position.</summary>
+    private volatile bool _cleanResetPending;
+
     private void ShowJobProgress(JobRunner r)
     {
         if (r.TotalLines == 0) return;
@@ -220,8 +229,8 @@ public partial class MainWindow
 
     private async void StopJob_Click(object sender, RoutedEventArgs e)
     {
-        if (_runner is JobRunner r) { StopJobButton.IsEnabled = false; await r.StopAsync(); }
-        else if (_macroRunner is JobRunner aux) await aux.StopAsync();      // a macro or the outline
+        if (_runner is JobRunner r) { StopJobButton.IsEnabled = false; await r.StopAsync(still => _cleanResetPending = still); }
+        else if (_macroRunner is JobRunner aux) await aux.StopAsync(still => _cleanResetPending = still);      // a macro or the outline
         else if (Grbl is GrblClient g) g.SendRealtime(GrblProtocol.FeedHold);
     }
 
