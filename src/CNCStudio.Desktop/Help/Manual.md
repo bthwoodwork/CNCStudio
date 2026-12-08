@@ -85,6 +85,8 @@ Flera markerade former, eller en grupp som lådans delar, flyttas som en enhet. 
 
 **Exportera 3D (STL)** (Arkiv-menyn) gör de markerade delarna, eller alla om inget är markerat, till solida kroppar. Konturen reses till en tjocklek, normalt materialets. Det används till exempel för att 3D-skriva ut en låda från Låda med fingerskarvar.
 
+**Exportera G-code** (Arkiv → Exportera G-code… eller CAM-menyn, Ctrl+E) sparar programmet som .nc-fil, en per fräs, efter samma kontroller som före en körning – för att köra det med ett annat GRBL-program. Ett enda program exporteras med högerklick på programraden i Jobb. Med fräsen styrd för hand pausar filen med M0 där fräsen ska startas.
+
 - **Vad som blir delar:** former utan bearbetning, med utvändig utskärning eller med planfräsning. Former med invändig genomskärning blir hål i delen de ligger på. Fickor, gravyr, V-carve och borrhål tas inte med.
 - **Som det fräses**, av från början: utan bocken blir delen som den är ritad, med skarpa hörn och utan dogbones, vilket är vad man vill ha vid 3D-utskrift. Med bocken blir delen som fräsen lämnar den, med dogbones och fräsens radie i innerhörnen.
 - **En fil per del**, på från början: delarna sparas som *namn 1.stl*, *namn 2.stl* och så vidare. Utan bocken hamnar alla delar i en fil.

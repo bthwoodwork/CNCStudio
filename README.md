@@ -1,4 +1,4 @@
-# CNC Studio – källkod (senaste: 0.9.102)
+# CNC Studio – källkod (senaste: 0.9.103)
 
 ## 0.5.6 – CAM-kontroll av fastspänningar (XY)
 
@@ -265,6 +265,12 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
 **Tester:** 316 tester. Inte testad mot riktig maskin ännu.
 ### Release-bygge
 `powershell -ExecutionPolicy Bypass -File tools\publish.ps1` bygger en fristående `CNC Studio.exe` (ingen .NET-installation behövs) med `Installera.txt` till `<CNC Studio-mappen>\Programversioner\CNC Studio <version>`. CNC Studio-mappen är synkmappen (Arkiv → Synkmapp), annars Dokument\CNC Studio. En befintlig version skrivs aldrig över.
+
+## 0.9.103 – Exportera G-code även i Arkiv
+
+- **Exportera G-code… (Ctrl+E)** finns nu också i **Arkiv**, bredvid de andra importerna och exporterna (SVG/DXF, STL). Den finns kvar i CAM-menyn, och enskilda program exporteras fortfarande genom att högerklicka på programraden i Jobb.
+- **Filen:** samma kontroller som före en körning och en .nc-fil per fräs. Den kan köras med ett annat GRBL-program.
+- **Provat i appen:** menyvalet syns i Arkiv och öppnar exporten.
 
 ## 0.9.102 – Fräsen på materialet efter nollning, och materialet till nollpunkten
 
