@@ -1,4 +1,4 @@
-# CNC Studio – källkod (senaste: 0.9.104)
+# CNC Studio – källkod (senaste: 0.9.105)
 
 ## 0.5.6 – CAM-kontroll av fastspänningar (XY)
 
@@ -265,6 +265,11 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
 **Tester:** 316 tester. Inte testad mot riktig maskin ännu.
 ### Release-bygge
 `powershell -ExecutionPolicy Bypass -File tools\publish.ps1` bygger en fristående `CNC Studio.exe` (ingen .NET-installation behövs) med `Installera.txt` till `<CNC Studio-mappen>\Programversioner\CNC Studio <version>`. CNC Studio-mappen är synkmappen (Arkiv → Synkmapp), annars Dokument\CNC Studio. En befintlig version skrivs aldrig över.
+
+## 0.9.105 – Mittenknappen panorerar i 3D igen
+
+- **Rättat:** i 0.9.104 zoomade mittenknappen i 3D-vyn i stället för att panorera, eftersom den nya grafikmotorn har egna standardval för musen. Nu är de satta uttryckligen: höger knapp roterar, mittenknappen (eller Shift + höger) panorerar, hjulet (eller Ctrl + höger) zoomar.
+- **Provat i appen:** dra med mittenknappen flyttar vyn.
 
 ## 0.9.104 – 3D-vyn ritas på grafikkortet
 

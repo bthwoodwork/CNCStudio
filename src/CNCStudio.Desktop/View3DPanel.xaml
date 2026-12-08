@@ -8,7 +8,15 @@
     <hx:Viewport3DX x:Name="Scene" BackgroundColor="#101B27" ShowCoordinateSystem="True" ShowViewCube="True"
                     ZoomExtentsWhenLoaded="False" RotateAroundMouseDownPoint="True" ZoomAroundMouseDownPoint="True"
                     ModelUpDirection="0,0,1" MSAA="Four" FXAALevel="None" EnableSwapChainRendering="False"
-                    IsViewCubeEdgeClicksEnabled="True" CoordinateSystemLabelForeground="#9FB3C8">
+                    IsViewCubeEdgeClicksEnabled="True" CoordinateSystemLabelForeground="#9FB3C8"
+                    UseDefaultGestures="False">
+      <!-- The engine's own default puts zoom on the middle button; here it pans, as in 2D. The wheel zooms. -->
+      <hx:Viewport3DX.InputBindings>
+        <MouseBinding Command="hx:ViewportCommands.Rotate" Gesture="RightClick"/>
+        <MouseBinding Command="hx:ViewportCommands.Pan" Gesture="MiddleClick"/>
+        <MouseBinding Command="hx:ViewportCommands.Pan" Gesture="Shift+RightClick"/>
+        <MouseBinding Command="hx:ViewportCommands.Zoom" Gesture="Control+RightClick"/>
+      </hx:Viewport3DX.InputBindings>
       <hx:AmbientLight3D Color="#5A5A5A"/>
       <hx:DirectionalLight3D x:Name="HeadLight" Color="#C8C8C8" Direction="0,0,-1"/>
       <hx:DirectionalLight3D Color="#505050" Direction="-0.3,0.5,-0.8"/>
