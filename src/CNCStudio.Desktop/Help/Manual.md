@@ -215,7 +215,9 @@ Fönstret låter huvudfönstret vara aktivt, så du kan jogga och trycka STOPP h
 
 **F4** visar materialet simulerat i 3D med banorna: blått skär, gult ned/upp i materialet, lila matning i luften (korta lyft mellan banorna), röd snabbförflyttning. Kryssrutan *Förflyttningar i luften* tänder och släcker de röda och lila linjerna. Under körning visas det som är kört i orange och fräsens position live, och **materialet fräses bort efter hand** där programmet har gått – från start visas orört material, inte det färdiga resultatet. Program 2 i ett jobb med flera fräsar börjar med det som program 1 fräste bort. För en G-code-fil från ett annat program antas den valda fräsen (eller Ø 3,175 mm), eftersom filen inte säger vilken fräs den är gjord för. När programmet tas bort visas det planerade resultatet igen.
 
-Höger musknapp roterar, hjulet zoomar, mittenknappen panorerar. *Anpassa vy* och *Hela bordet* zoomar om.
+Höger musknapp roterar, hjulet zoomar, mittenknappen panorerar. *Anpassa vy* och *Hela bordet* zoomar om. Kuben nere till höger visar hur vyn är vriden; klicka på en sida eller kant för att titta rakt från det hållet.
+
+Vyn ritas av grafikkortet, så den roterar jämnt även med stora 3D-jobb.
 
 **Linjaler** i 3D: längs materialets främre och vänstra kant (arbetskoordinater, 0 = nollpunkten) och längs bordets kanter (mm från hemhörnet). Kryssrutorna *Linjal: material* och *Linjal: bord* tänder och släcker dem var för sig – samma val som i Visa-menyn, och de gäller även 2D.
 

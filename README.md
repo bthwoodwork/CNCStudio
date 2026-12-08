@@ -1,4 +1,4 @@
-# CNC Studio – källkod (senaste: 0.9.103)
+# CNC Studio – källkod (senaste: 0.9.104)
 
 ## 0.5.6 – CAM-kontroll av fastspänningar (XY)
 
@@ -265,6 +265,15 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
 **Tester:** 316 tester. Inte testad mot riktig maskin ännu.
 ### Release-bygge
 `powershell -ExecutionPolicy Bypass -File tools\publish.ps1` bygger en fristående `CNC Studio.exe` (ingen .NET-installation behövs) med `Installera.txt` till `<CNC Studio-mappen>\Programversioner\CNC Studio <version>`. CNC Studio-mappen är synkmappen (Arkiv → Synkmapp), annars Dokument\CNC Studio. En befintlig version skrivs aldrig över.
+
+## 0.9.104 – 3D-vyn ritas på grafikkortet
+
+- **Ny grafikmotor i 3D-vyn:** den ritas nu med DirectX 11 på grafikkortet (`HelixToolkit.Wpf.SharpDX`) i stället för WPF:s inbyggda 3D. Banorna är linjer som grafikkortet ritar direkt; förut räknade processorn om varje linje vid varje bild.
+- **2D-ritningen döljs bakom 3D-vyn.** WPF ritar om allt som ligger under en yta som ändras, så när 3D-vyn roterades ritades hela 2D-ritningen om vid varje bild också.
+- **Mätt med vyn roterande, 3006 × 969 bildpunkter:** 3D Test 27 → 60 bilder/s, Zelda (326 000 bansträckor) 3–4 → 60 bilder/s.
+- **Samma vy som förut:** material (massivt, genomskinligt, dolt), banornas färger, fastspänningar, nollpunkt, bord med rutnät och HEM, linjaler, fräsens position, körningens framsteg, materialet som fräses bort under körning, och att flytta materialet med vänster musknapp. Höger musknapp roterar, hjulet zoomar, mittenknappen panorerar.
+- **Rättat under bytet:** *Anpassa vy* räknar avståndet själv; motorns egen zoom gav en trasig kamera om vyn ännu inte hade någon storlek (precis påslagen), och då ritades ingenting.
+- **Provat i appen:** 3D Test och Zelda, rotation, lägen för materialet, linjaler, bordet, markera och dra materialet, *Anpassa vy* och *Hela bordet*. Inte provat: körning på maskinen (framsteg och live-material) med den nya motorn.
 
 ## 0.9.103 – Exportera G-code även i Arkiv
 

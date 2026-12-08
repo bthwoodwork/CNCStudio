@@ -13,6 +13,9 @@ public partial class MainWindow
     {
         _show3D = on;
         View3DPanel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        // The 2D drawing lies under the 3D view. WPF redraws everything under a changed area, so with the drawing
+        // visible every 3D frame also redrew all of it (~5 frames/s for a large job). Hidden keeps its size and layout.
+        Viewport.Visibility = on ? Visibility.Hidden : Visibility.Visible;
         View3DToggle.Content = on ? "2D" : "3D";
         View3DToggle.ToolTip = on ? "Tillbaka till 2D-ritningen (F4)" : "Visa 3D-vy med simulerat material och banor (F4)";
         View3DMenuItem.IsChecked = on;
