@@ -105,6 +105,8 @@ public partial class MainWindow
         if (!_document.Machine.HomeOnStartup || g.LastStatus?.MPos is not { Length: > 2 } mpos) return;
         double stockTop = mpos[2] - workZ;
         if (stockTop >= 0) return;
+        // The tool was zeroed on the material's top: the views show it there (the demo machine knows its own table).
+        if (DemoMachine is null) { _tableZReference = stockTop - (_document.HasMaterial ? _document.MaterialThickness : 0); Update3DTool(); }
         RememberChange();
         _document.Motion.StockTopMachineZ = Math.Round(stockTop, 3);
         RefreshMotionFields();

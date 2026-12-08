@@ -3,7 +3,7 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="clr-namespace:CNCStudio.Desktop"
  xmlns:ad="https://github.com/Dirkster99/AvalonDock"
- Title="CNC Studio 0.9.101 – verktygslist" Width="1500" Height="930" MinWidth="1060" MinHeight="650"
+ Title="CNC Studio 0.9.102 – verktygslist" Width="1500" Height="930" MinWidth="1060" MinHeight="650"
  KeyDown="Window_KeyDown" PreviewKeyDown="Window_PreviewKeyDown" PreviewKeyUp="Window_PreviewKeyUp" Deactivated="Window_Deactivated" Loaded="Window_Loaded" Closing="MainWindow_Closing"
  Background="#17212C" Foreground="#E8F1FA">
  <Window.Resources>
@@ -854,6 +854,13 @@
               </DockPanel>
             </UniformGrid>
             <TextBlock Text="Stora siffror = arbetskoordinater, små = maskinkoordinater (MPos)." FontSize="10.5" Foreground="#8CA3BA" Margin="3,2,3,8"/>
+            <Border x:Name="ZeroMatchPanel" Visibility="Collapsed" Background="#3A3220" BorderBrush="#8A6A1E" BorderThickness="1" CornerRadius="4" Padding="8,6" Margin="3,0,3,8">
+              <StackPanel>
+                <TextBlock x:Name="ZeroMatchText" TextWrapping="Wrap" FontSize="11.5" Foreground="#FFD39F"/>
+                <Button x:Name="MoveStockToZeroButton" Content="Flytta materialet till nollpunkten" Click="MoveStockToZero_Click" Margin="0,6,0,0" HorizontalAlignment="Left" Padding="10,4"
+                        ToolTip="Flyttar materialet i projektet (Material på bordet) så att dess nollpunkt hamnar där du satt X0 Y0. Maskinen rör sig inte och G-coden ändras inte."/>
+              </StackPanel>
+            </Border>
             <Grid HorizontalAlignment="Center">
               <Grid.ColumnDefinitions><ColumnDefinition Width="54"/><ColumnDefinition Width="54"/><ColumnDefinition Width="54"/><ColumnDefinition Width="18"/><ColumnDefinition Width="54"/></Grid.ColumnDefinitions>
               <Grid.RowDefinitions><RowDefinition Height="44"/><RowDefinition Height="44"/><RowDefinition Height="44"/></Grid.RowDefinitions>

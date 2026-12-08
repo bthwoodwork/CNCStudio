@@ -1,4 +1,4 @@
-# CNC Studio – källkod (senaste: 0.9.101)
+# CNC Studio – källkod (senaste: 0.9.102)
 
 ## 0.5.6 – CAM-kontroll av fastspänningar (XY)
 
@@ -265,6 +265,13 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
 **Tester:** 316 tester. Inte testad mot riktig maskin ännu.
 ### Release-bygge
 `powershell -ExecutionPolicy Bypass -File tools\publish.ps1` bygger en fristående `CNC Studio.exe` (ingen .NET-installation behövs) med `Installera.txt` till `<CNC Studio-mappen>\Programversioner\CNC Studio <version>`. CNC Studio-mappen är synkmappen (Arkiv → Synkmapp), annars Dokument\CNC Studio. En befintlig version skrivs aldrig över.
+
+## 0.9.102 – Fräsen på materialet efter nollning, och materialet till nollpunkten
+
+- **Z-nollning:** när du nollar Z på materialet för hand (Nolla Z eller *Sätt* Z = 0) visar 3D-vyn nu fräsens spets på materialets ovansida. Tidigare togs bordets höjd bara från den första nollan i sessionen och från probning, så en ny Z-nolla för hand flyttade inte fräsen i vyn. Probning gjorde redan så här. Demomaskinen visar som förut sitt eget bord.
+- **Materialet till nollpunkten:** om X0 Y0 är satt mer än 1 mm från materialets nollpunkt i projektet (främre vänstra hörnet eller mitten) visar Maskinstyrning hur långt ifrån det är. Knappen **Flytta materialet till nollpunkten** flyttar materialet i projektet (Material på bordet) dit. Maskinen rör sig inte och G-coden ändras inte. Knappen är avstängd om materialet är låst. *Nolla vid materialet* under ▾ gör tvärtom och flyttar nollan till materialet.
+- **Varför det spelar roll:** maskinen fräser alltid där X0 Y0 är satt. Kontrollen före start läser nollpunkten från GRBL. Men vyerna visar fräsen bredvid materialet, och fastspänningarna kontrolleras mot den ritade platsen.
+- **Provat i appen med demomaskinen:** nollan satt 352 mm från materialet. Rutan visades, knappen flyttade materialet och rutan försvann. Z-delen gäller riktiga maskiner, eftersom demomaskinen känner sitt bord, och är inte provad på riktigt.
 
 ## 0.9.101 – Finfräsningen hoppar över ytor i nivå med materialet
 

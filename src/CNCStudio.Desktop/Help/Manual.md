@@ -293,7 +293,7 @@ Under **Körning**:
 
 Medan programmet kör kan du ändra **matning** och **spindel** (−10/−1/100/+1/+10 %) och **snabbgång** (25/50/100 %), och slå på/av spindel och kylning.
 
-**Stopp** bromsar in, väntar tills maskinen står still och återställer sedan GRBL. Positionen behålls, så du kan starta igen utan homing. Det står vid vilken rad programmet stoppades. *Starta* kör från början, och *Starta från rad…* fortsätter där du vill. Styrs fräsen för hand pausar programmet med M0 där spindeln ska startas eller ställas om. Då visas en ruta *Programmet väntar* med varvtalet, och statusraden säger PAUSAD – starta fräsen och klicka **Fortsätt programmet** (eller Fortsätt i Körning). Rutan stängs själv när programmet kör vidare.
+Sitter X0 Y0 mer än 1 mm från materialets nollpunkt i projektet säger Maskinstyrning det, och **Flytta materialet till nollpunkten** flyttar materialet i projektet dit (maskinen rör sig inte). Maskinen fräser alltid där X0 Y0 är satt; placeringen behövs för att vyerna och kontrollen av fastspänningarna ska stämma. **Stopp** bromsar in, väntar tills maskinen står still och återställer sedan GRBL. Positionen behålls, så du kan starta igen utan homing. Det står vid vilken rad programmet stoppades. *Starta* kör från början, och *Starta från rad…* fortsätter där du vill. Styrs fräsen för hand pausar programmet med M0 där spindeln ska startas eller ställas om. Då visas en ruta *Programmet väntar* med varvtalet, och statusraden säger PAUSAD – starta fräsen och klicka **Fortsätt programmet** (eller Fortsätt i Körning). Rutan stängs själv när programmet kör vidare.
 
 ## Avisering
 
