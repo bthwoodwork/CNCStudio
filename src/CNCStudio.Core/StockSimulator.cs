@@ -32,6 +32,44 @@ public sealed class StockHeightMap
     public double MinHeight => Heights.Length == 0 ? 0 : Heights.Min();
     public double RemovedVolume => Heights.Sum(h => -(double)h) * Cell * Cell;
 
+    /// <summary>
+    /// The heights in blocks of <paramref name="step"/> × <paramref name="step"/> cells, for showing a large map with fewer
+    /// points. Each block keeps the height that stands out most from the median round it (the block and its neighbours): the bottom of a narrow
+    /// groove or a through-cut, or the top of a narrow ridge such as a thin letter. An even block keeps its height.
+    /// </summary>
+    public double[,] Thinned(int step)
+    {
+        step = Math.Max(1, step);
+        int nx = (Nx + step - 1) / step, ny = (Ny + step - 1) / step;
+        var h = new double[nx, ny];
+        var around = new float[9 * step * step];
+        for (int j = 0; j < ny; j++)
+            for (int i = 0; i < nx; i++)
+            {
+                double low = double.MaxValue, high = double.MinValue;
+                for (int b = j * step; b < Math.Min(Ny, (j + 1) * step); b++)
+                    for (int a = i * step; a < Math.Min(Nx, (i + 1) * step); a++)
+                    {
+                        low = Math.Min(low, Heights[b * Nx + a]);
+                        high = Math.Max(high, Heights[b * Nx + a]);
+                    }
+                // What is usual round here: the median of the block and the blocks next to it. A one-cell stroke is
+                // half of a 2 × 2 block, so the block alone cannot tell it from its background.
+                int n = 0;
+                for (int b = Math.Max(0, (j - 1) * step); b < Math.Min(Ny, (j + 2) * step); b++)
+                    for (int a = Math.Max(0, (i - 1) * step); a < Math.Min(Nx, (i + 2) * step); a++)
+                        around[n++] = Heights[b * Nx + a];
+                Array.Sort(around, 0, n);
+                double usual = n % 2 == 1 ? around[n / 2] : (around[n / 2 - 1] + around[n / 2]) / 2.0;
+                // Ties go to the deepest: a cut is never hidden.
+                h[i, j] = usual - low >= high - usual ? low : high;
+            }
+        return h;
+    }
+
+    /// <summary>The step for <see cref="Thinned"/> that keeps the map within about <paramref name="maxPoints"/> points.</summary>
+    public int ThinningStep(int maxPoints) => Math.Max(1, (int)Math.Ceiling(Math.Sqrt((double)Nx * Ny / Math.Max(1, maxPoints))));
+
     /// <summary>An independent copy (the same cells, its own heights).</summary>
     public StockHeightMap Clone()
     {

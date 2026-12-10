@@ -1,4 +1,4 @@
-# CNC Studio – källkod (senaste: 0.9.111)
+# CNC Studio – källkod (senaste: 0.9.112)
 
 ## 0.5.6 – CAM-kontroll av fastspänningar (XY)
 
@@ -265,6 +265,13 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
 **Tester:** 316 tester. Inte testad mot riktig maskin ännu.
 ### Release-bygge
 `powershell -ExecutionPolicy Bypass -File tools\publish.ps1` bygger en fristående `CNC Studio.exe` (ingen .NET-installation behövs) med `Installera.txt` till `<CNC Studio-mappen>\Programversioner\CNC Studio <version>`. CNC Studio-mappen är synkmappen (Arkiv → Synkmapp), annars Dokument\CNC Studio. En befintlig version skrivs aldrig över.
+
+## 0.9.112 – Smala detaljer syns i 3D-vyn
+
+- **Tunna upphöjda detaljer, som smal text i en relief, syns nu i det simulerade materialet i 3D-vyn.** Vyn ritar materialet med färre punkter än simuleringen räknar med och behöll förut den djupaste punkten i varje ruta. Då syntes smala spår, men smala upphöjningar försvann. Nu behålls den punkt som skiljer sig mest från rutans övriga höjd, både spår och upphöjningar.
+- Bara visningen är ändrad. Simuleringen, körbanorna och G-code är som förut.
+
+**Tester:** 855.
 
 ## 0.9.111 – Mindre tomkörning i 3D-fräsningen
 

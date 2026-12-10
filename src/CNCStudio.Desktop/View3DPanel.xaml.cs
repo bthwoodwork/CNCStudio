@@ -404,20 +404,10 @@ public partial class View3DPanel : UserControl
 
     private static List<MeshGeometryModel3D> BuildStockModel(StockHeightMap map, double opacity, int maxVertices)
     {
-        // Thin the grid for display, keeping the DEEPEST value in each block so no groove disappears.
-        int step = Math.Max(1, (int)Math.Ceiling(Math.Sqrt((double)map.Nx * map.Ny / maxVertices)));
-        int nx = (map.Nx + step - 1) / step, ny = (map.Ny + step - 1) / step;
+        // Thin the grid for display: narrow grooves and narrow ridges (thin letters) both stay visible.
+        var h = map.Thinned(map.ThinningStep(maxVertices));
+        int nx = h.GetLength(0), ny = h.GetLength(1);
         double cx = map.Width / nx, cy = map.Length / ny, t = map.Thickness;
-        var h = new double[nx, ny];
-        for (int j = 0; j < ny; j++)
-            for (int i = 0; i < nx; i++)
-            {
-                double min = 0;
-                for (int b = j * step; b < Math.Min(map.Ny, (j + 1) * step); b++)
-                    for (int a = i * step; a < Math.Min(map.Nx, (i + 1) * step); a++)
-                        min = Math.Min(min, map[a, b]);
-                h[i, j] = min;
-            }
 
         float alpha = (float)opacity;
         var pos = new Vector3Collection(nx * ny);
