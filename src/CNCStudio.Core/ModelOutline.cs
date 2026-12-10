@@ -87,6 +87,10 @@ public static class ModelOutline
             : new PathsD(traced.Select(p => new PathD(p.Select(v => new PointD(v.x / nx, v.y / ny)))));
     }
 
+    /// <summary>The outline and everything within <paramref name="margin"/> mm of it (even-odd).</summary>
+    public static PathsD Grown(DesignShape s, double margin) =>
+        Clipper.InflatePaths(Clipper.Union(Region(s), new PathsD(), FillRule.EvenOdd, 4), margin, JoinType.Round, EndType.Polygon, 2.0, 4, 0.05);
+
     /// <summary>The tool's centre lines along the outline: <paramref name="offset"/> mm outside it (negative = inside).</summary>
     public static IReadOnlyList<IReadOnlyList<CamPoint>> Offset(DesignShape s, double offset)
     {

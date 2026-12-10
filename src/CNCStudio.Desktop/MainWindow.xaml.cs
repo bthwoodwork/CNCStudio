@@ -1639,6 +1639,7 @@ public partial class MainWindow : Window
             CamFaceDirection.SelectedIndex = operation?.FaceAlongY == true ? 1 : 0;
             CamFaceCenterReachesLimits.IsChecked = operation?.FaceCenterReachesLimits == true;
             CamDogbones.IsChecked = operation?.Dogbones == true;
+            CamModelOnly.IsChecked = operation?.ModelOnly == true;
             CamPlungeMode.SelectedIndex = (int)(operation?.Plunge ?? defaults.Plunge);
             CamRampAngle.Text = F(operation?.RampAngleDeg ?? defaults.RampAngleDeg);
             CamRampFeed.Text = F(operation?.RampFeedPercent ?? defaults.RampFeedPercent);
@@ -1692,6 +1693,7 @@ public partial class MainWindow : Window
         PocketSettingsPanel.Visibility = pocket || rest || face || carve3d && !finish ? Visibility.Visible : Visibility.Collapsed;
         if (FaceSettingsPanel is not null) FaceSettingsPanel.Visibility = face ? Visibility.Visible : Visibility.Collapsed;
         if (CamRasterAnglePanel is not null) CamRasterAnglePanel.Visibility = carve3d ? Visibility.Visible : Visibility.Collapsed;
+        if (CamModelOnly is not null) CamModelOnly.Visibility = carve3d ? Visibility.Visible : Visibility.Collapsed;
         if (CamStepoverLabel is not null) CamStepoverLabel.Text = face ? "Stegning mellan raderna (% av fräsdiametern)" : "Stegning (% av fräsdiametern)";
         bool contour = CamKind.SelectedIndex is (int)CamOperationKind.Outside or (int)CamOperationKind.Inside;
         CamTabs.Visibility = !contour ? Visibility.Collapsed : Visibility.Visible;
@@ -1811,7 +1813,7 @@ public partial class MainWindow : Window
             // A tapered ball nose takes its angle from the library (the angle field is the V-bit's).
             ToolAngleDeg = fromLibrary && tool!.Kind == ToolKind.TaperedBallNose ? tool.AngleDeg : kept is { ToolKind: ToolKind.TaperedBallNose } ? kept.ToolAngleDeg : vAngle,
             InlayStartDepthMm = inlayStart, InlayClearanceMm = inlayClearance,
-            RoughAllowanceMm = roughAllowance,
+            RoughAllowanceMm = roughAllowance, ModelOnly = carve3d && CamModelOnly?.IsChecked == true,
             Plunge = plungeMode, RampAngleDeg = rampAngle, RampFeedPercent = rampFeed,
             FaceOverhangMm = CamFaceOverhang is not null && Parse(CamFaceOverhang, out var overhang) ? overhang : defaults.FaceOverhangMm,
             FaceAlongY = CamFaceDirection?.SelectedIndex == 1,
@@ -1856,7 +1858,7 @@ public partial class MainWindow : Window
         }
         if (error is null && op.Kind == CamOperationKind.Carve3DFinish && _selected?.Model is not null)
         {
-            CamSummary.Text = $"3D-finfräsning · {ToolText(op.ToolKind, op.ToolDiameter, op.ToolAngleDeg)} · följer ytan ned till {F(op.TotalDepth)} mm · rader med {F(Math.Round(op.ToolDiameter * op.StepoverPercent / 100, 3))} mm stegning";
+            CamSummary.Text = $"3D-finfräsning · {ToolText(op.ToolKind, op.ToolDiameter, op.ToolAngleDeg)} · följer ytan ned till {F(op.TotalDepth)} mm · rader med {F(Math.Round(op.ToolDiameter * op.StepoverPercent / 100, 3))} mm stegning" + (op.ModelOnly ? " · bara modellen" : "");
             return;
         }
         if (error is null && op.Kind is CamOperationKind.Carve3D or CamOperationKind.Carve3DRough or CamOperationKind.Carve3DFinish)
@@ -1864,7 +1866,7 @@ public partial class MainWindow : Window
             CamSummary.Text = _selected?.Model is null ? "3D-fräsning kräver en 3D-modell – importera en med Rita → 3D-modell från STL…."
                 : $"{(op.Kind == CamOperationKind.Carve3DRough ? "3D-grovfräsning" : "3D-fräsning")} · {ToolText(op.ToolKind, op.ToolDiameter, op.ToolAngleDeg)} · {F(op.TotalDepth)} mm djup i {Math.Ceiling(op.TotalDepth / op.DepthPerPass - 1e-9):0} nivåer · " +
                   $"rader med {F(op.ToolDiameter * op.StepoverPercent / 100)} mm stegning" +
-                  (op.Kind == CamOperationKind.Carve3DRough ? $" · sparar {F(op.RoughAllowanceMm)} mm till finfräsningen" : "");
+                  (op.Kind == CamOperationKind.Carve3DRough ? $" · sparar {F(op.RoughAllowanceMm)} mm till finfräsningen" : "") + (op.ModelOnly ? " · bara modellen" : "");
             return;
         }
         if (error is null && op.Kind == CamOperationKind.VCarvePlug)

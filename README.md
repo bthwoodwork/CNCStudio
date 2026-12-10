@@ -1,4 +1,4 @@
-# CNC Studio – källkod (senaste: 0.9.109)
+# CNC Studio – källkod (senaste: 0.9.110)
 
 ## 0.5.6 – CAM-kontroll av fastspänningar (XY)
 
@@ -265,6 +265,15 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
 **Tester:** 316 tester. Inte testad mot riktig maskin ännu.
 ### Release-bygge
 `powershell -ExecutionPolicy Bypass -File tools\publish.ps1` bygger en fristående `CNC Studio.exe` (ingen .NET-installation behövs) med `Installera.txt` till `<CNC Studio-mappen>\Programversioner\CNC Studio <version>`. CNC Studio-mappen är synkmappen (Arkiv → Synkmapp), annars Dokument\CNC Studio. En befintlig version skrivs aldrig över.
+
+## 0.9.110 – 3D-fräs bara modellen
+
+- **Bara modellen, inte hela rutan** är ett nytt val för 3D-grovfräsning och 3D-finfräsning. Då fräses modellen och en remsa runt dess ytterkant, lagom bred för fräsen. Resten av rutan lämnas orörd.
+- Remsan går också utanför rutan där modellen når dess kant, så att kanten fräses hela vägen ned. Lämna plats för den i materialet och mot andra delar.
+- Valet gäller modellens alla 3D-operationer: ändras det i en ändras det i de andra. G-code skapas inte om finfräsningen skulle gå utanför det som grovfräsningen har rensat.
+- Valet är av från början, så äldre projekt fräses som förut.
+
+**Tester:** 846.
 
 ## 0.9.109 – Konturen följer 3D-modellen
 

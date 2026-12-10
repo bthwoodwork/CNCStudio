@@ -3,7 +3,7 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="clr-namespace:CNCStudio.Desktop"
  xmlns:ad="https://github.com/Dirkster99/AvalonDock"
- Title="CNC Studio 0.9.109 – verktygslist" Width="1500" Height="930" MinWidth="1060" MinHeight="650"
+ Title="CNC Studio 0.9.110 – verktygslist" Width="1500" Height="930" MinWidth="1060" MinHeight="650"
  KeyDown="Window_KeyDown" PreviewKeyDown="Window_PreviewKeyDown" PreviewKeyUp="Window_PreviewKeyUp" Deactivated="Window_Deactivated" Loaded="Window_Loaded" Closing="MainWindow_Closing"
  Background="#17212C" Foreground="#E8F1FA">
  <Window.Resources>
@@ -707,6 +707,8 @@
                 </StackPanel>
                   <StackPanel x:Name="CamRasterAnglePanel" Margin="0,6,0,0" Visibility="Collapsed"><TextBlock Text="Radernas vinkel (°)" Style="{StaticResource FieldLabel}"/><TextBox x:Name="CamRasterAngle" Text="0" TextChanged="CamInput_Changed"
                       ToolTip="Riktningen på banornas rader mot X-axeln: 0 = längs X, 45 = diagonalt, 90 = längs Y. 45° ger ofta jämnare yta på kanter som går längs X eller Y."/></StackPanel>
+                <CheckBox x:Name="CamModelOnly" Content="Bara modellen, inte hela rutan" Margin="4,10,4,0" Visibility="Collapsed" Checked="CamInput_Changed" Unchecked="CamInput_Changed"
+                          ToolTip="Fräser modellen och en remsa runt dess ytterkant, lagom bred för fräsen. Resten av rutan lämnas orörd, vilket går fortare när modellen ändå ska skäras ut. Remsan går också utanför rutan där modellen når dess kant. Av: hela rutan fräses ned till modellens djup. Gäller modellens alla 3D-operationer."/>
                 <Grid x:Name="FaceSettingsPanel" Margin="0,6,0,0" Visibility="Collapsed">
                   <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
                   <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>

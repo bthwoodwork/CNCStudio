@@ -188,4 +188,39 @@ public sealed class Heightmap
         }
         return new Heightmap(s.X, s.Y, cell, nx, ny, z);
     }
+
+    /// <summary>
+    /// The same surface, carved only within <paramref name="margin"/> mm of the model's outline: around the model the
+    /// material goes down to its base there – also past the box – and is untouched (0) further out.
+    /// </summary>
+    public static Heightmap BuildWithin(DesignShape s, double margin)
+    {
+        var box = Build(s);
+        int pad = (int)Math.Ceiling(margin / box.Cell) + 1, nx = box.Nx + 2 * pad, ny = box.Ny + 2 * pad;
+        if ((long)nx * ny > 8_000_000) throw new ArgumentException("Modellen är för stor för höjdkartan.");
+        double x0 = box.X0 - pad * box.Cell, y0 = box.Y0 - pad * box.Cell;
+        float floor = (float)-s.Model!.DepthMm;
+        var z = new float[nx * ny];                        // untouched
+        var area = ModelOutline.Grown(s, margin);
+        var cuts = new List<double>();
+        for (int j = 0; j < ny; j++)
+        {
+            double y = y0 + (j + 0.5) * box.Cell;
+            cuts.Clear();
+            foreach (var p in area)
+                for (int i = 0, k = p.Count - 1; i < p.Count; k = i++)
+                    if ((p[i].y > y) != (p[k].y > y)) cuts.Add(p[i].x + (p[k].x - p[i].x) * (y - p[i].y) / (p[k].y - p[i].y));
+            cuts.Sort();
+            for (int c = 0; c + 1 < cuts.Count; c += 2)
+            {
+                int from = Math.Max(0, (int)Math.Ceiling((cuts[c] - x0) / box.Cell - 0.5)), to = Math.Min(nx - 1, (int)Math.Floor((cuts[c + 1] - x0) / box.Cell - 0.5));
+                for (int i = from; i <= to; i++)
+                {
+                    int bi = i - pad, bj = j - pad;
+                    z[j * nx + i] = bi < 0 || bj < 0 || bi >= box.Nx || bj >= box.Ny ? floor : box.Z[bj * box.Nx + bi];
+                }
+            }
+        }
+        return new Heightmap(x0, y0, box.Cell, nx, ny, z);
+    }
 }

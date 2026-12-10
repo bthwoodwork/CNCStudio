@@ -224,6 +224,13 @@ public sealed class CamPlanner
                     r.Operation.Kind is CamOperationKind.Carve3D or CamOperationKind.Carve3DRough))
                 findings.Add(new CamFinding(CamSeverity.Warning, "FinishWithoutRoughing",
                     $"Finfräsningen går hela vägen ned till ytan i ett svep (upp till {op.TotalDepth:0.##} mm djupt). Lägg en 3D-grovfräsning före den på samma form.", shape.Id));
+            // Finishing past what the roughing cleared would take a thin tool through the full depth: never exported.
+            else if (op.Kind == CamOperationKind.Carve3DFinish && shape.Model is not null &&
+                     results.Where(r => r.Operation.ShapeId == op.ShapeId && r.Operation.Kind is CamOperationKind.Carve3D or CamOperationKind.Carve3DRough).ToList() is { Count: > 0 } roughing &&
+                     !roughing.Any(r => Carve3DToolpaths.FinishWithinRoughing(shape, r.Operation, op)))
+                findings.Add(new CamFinding(CamSeverity.Critical, "FinishOutsideRoughing", roughing.Any(r => r.Operation.ModelOnly == op.ModelOnly)
+                    ? "Finfräsen är för grov för det grovfräsningen rensar runt modellen. Välj en mindre finfräs eller en större grovfräs, eller kryssa ur Bara modellen."
+                    : "Finfräsningen går utanför det grovfräsningen rensar. Välj samma för Bara modellen i båda operationerna.", shape.Id));
             bool mayCompute = computeAll || IsCheap(shape) || (computeShapes?.Contains(shape.Id) ?? false);
             var entry = GetOrGenerate(shape, op, document.MaterialThickness, mayCompute);
             if (entry is null)
@@ -410,7 +417,7 @@ public sealed class CamPlanner
             op.Kind, R(op.ToolDiameter), R(op.ToolAngleDeg), op.ToolKind, R(op.InlayStartDepthMm), R(op.InlayClearanceMm), R(op.TotalDepth), R(op.DepthPerPass), op.UseTabs,
             op.TabCount, R(op.TabWidth), R(op.TabHeight), R(op.StepoverPercent), op.Direction, op.Dogbones, R(op.ChamferWidthMm), R(op.OnionSkinMm), R(thickness),
             op.SecondToolEnabled, R(op.SecondToolDiameter), op.SecondToolKind, R(op.SecondToolAngleDeg), op.SecondStepoverMm is double ss ? R(ss) : "",
-            R(op.RasterAngleDeg), R(op.RoughAllowanceMm), R(op.FaceOverhangMm), op.FaceAlongY,
+            R(op.RasterAngleDeg), R(op.RoughAllowanceMm), op.ModelOnly, R(op.FaceOverhangMm), op.FaceAlongY,
             shape.Model is { } model ? model.Hash + "/" + R(model.DepthMm) + "/" + model.Quarter : "",
             op.Parent is null ? "" : "parent:" + Fingerprint(shape, op.Parent, thickness));
     }

@@ -100,6 +100,8 @@ public partial class MainWindow
             ? "Öppna polylinjer kan inte få area-baserade CAM-operationer. Stäng konturen först." : null;
     }
 
+    private static bool Is3D(CamOperation op) => op.Kind is CamOperationKind.Carve3D or CamOperationKind.Carve3DRough or CamOperationKind.Carve3DFinish;
+
     /// <summary>Puts a checked operation in the project: in its own place if it is there already, else where it belongs.</summary>
     private void StoreOperation(CamOperation op)
     {
@@ -107,6 +109,9 @@ public partial class MainWindow
         int at = _document.CamOperations.FindIndex(o => o.Id == op.Id);
         if (at >= 0) _document.CamOperations[at] = op;
         else CamSecondPass.Insert(_document.CamOperations, op);
+        // Roughing and finishing take the same area: the finishing tool must not meet material that is not roughed.
+        if (Is3D(op))
+            foreach (var other in _document.CamOperations.Where(o => o.ShapeId == op.ShapeId && Is3D(o))) other.ModelOnly = op.ModelOnly;
         _activeOperation = op.Id;
         _draftOperation = null;
         _camDirty = false;
@@ -200,6 +205,7 @@ public partial class MainWindow
         var deepest = own.Where(o => o.Kind != CamOperationKind.Chamfer && o.Kind != CamOperationKind.Face).Select(o => (double?)o.TotalDepth).LastOrDefault();
         if (kind == CamOperationKind.PocketRest) deepest = own.Where(o => o.Kind == CamOperationKind.Pocket).Select(o => (double?)o.TotalDepth).LastOrDefault();
         op.TotalDepth = kind == CamOperationKind.Face ? 0.5 : Math.Min(deepest ?? 6, _document.HasMaterial ? _document.MaterialThickness : double.MaxValue);
+        op.ModelOnly = Is3D(op) && own.Any(o => Is3D(o) && o.ModelOnly);
         // A contour around a 3D model cuts it out: through the material, not to the model's depth.
         if (kind == CamOperationKind.Outside && shape.Model is not null && _document.HasMaterial) op.TotalDepth = _document.MaterialThickness;
         if (kind == CamOperationKind.Carve3DFinish) op.StepoverPercent = CamSecondPass.DefaultFinishStepoverPercent;

@@ -165,6 +165,11 @@ public sealed class CamOperation
     public double RoughAllowanceMm { get; set; } = Carve3DToolpaths.DefaultRoughAllowanceMm;
     /// <summary>3D carving: the rows' direction in degrees from X (0 = along X, 45 = diagonal, 90 = along Y), for roughing and finishing alike.</summary>
     public double RasterAngleDeg { get; set; }
+    /// <summary>
+    /// 3D carving: only the model and a margin for the tool around its outline (<see cref="Carve3DToolpaths.OutlineMargin"/>),
+    /// also where that goes past the box. False: the whole box and nothing outside it. The same for all of a model's 3D operations.
+    /// </summary>
+    public bool ModelOnly { get; set; }
 
     /// <summary>Set while toolpaths are made: the operation this one builds on (the larger pocket cutter, the V-carving). Never saved.</summary>
     [System.Text.Json.Serialization.JsonIgnore]

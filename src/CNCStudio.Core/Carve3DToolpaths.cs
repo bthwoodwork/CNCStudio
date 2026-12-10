@@ -7,7 +7,8 @@ namespace CNCStudio.Core;
 /// <summary>
 /// 3D-fräsning från STL: raster passes along X (or at <see cref="CamOperation.RasterAngleDeg"/> to it) over the model's height map, the tool's
 /// tip always at the height where its flat or round end just touches the surface (no gouging). Material outside the
-/// shape counts as untouched, so the tool never cuts outside it (its edge gets the tool's radius).
+/// shape counts as untouched, so the tool never cuts outside it (its edge gets the tool's radius). With
+/// <see cref="CamOperation.ModelOnly"/> the area is the model's outline and a margin instead of the shape's box.
 /// <list type="bullet">
 /// <item>Roughing (Carve3DRough): level by level, depth per pass deep, leaving
 /// <see cref="CamOperation.RoughAllowanceMm"/> on the surface (default <see cref="DefaultRoughAllowanceMm"/>); only where there is material left on that level (lifting between).</item>
@@ -21,18 +22,40 @@ public static class Carve3DToolpaths
     public const double DefaultRoughAllowanceMm = 0.5;
     private const int MaxPoints = 3_000_000;
 
+    /// <summary>
+    /// <see cref="CamOperation.ModelOnly"/>: how far outside the model's outline the material is cleared. The tool must fit
+    /// between the model and the material left standing, as wide as it is at the model's base, with room for at least one row there.
+    /// </summary>
+    public static double OutlineMargin(DesignShape shape, CamOperation op) =>
+        2 * Widest(op, shape.Model?.DepthMm ?? 0) + Step(op) + 2 * Heightmap.CellFor(shape);
+
+    /// <summary>
+    /// True when finishing meets only material the roughing has been over: both take the whole box, or both only the model
+    /// and the finishing tool stays within what the roughing cleared (its outermost row can be one step inside its margin).
+    /// </summary>
+    public static bool FinishWithinRoughing(DesignShape shape, CamOperation rough, CamOperation finish) =>
+        rough.ModelOnly == finish.ModelOnly &&
+        (!finish.ModelOnly || OutlineMargin(shape, finish) <= OutlineMargin(shape, rough) - Step(rough) + 1e-9);
+
+    private static double Step(CamOperation op) => Math.Max(op.ToolDiameter * op.StepoverPercent / 100, 0.05);
+
+    /// <summary>The tool's radius where it meets the material's top at the model's base (a tapered ball nose widens upwards).</summary>
+    private static double Widest(CamOperation op, double depth) => op.ToolKind == ToolKind.TaperedBallNose
+        ? ToolShape.RadiusAt(op.ToolKind, op.ToolDiameter / 2, op.ToolAngleDeg, depth + 1) : op.ToolDiameter / 2;
+
     public static ContourPreview Generate(DesignShape shape, CamOperation op, double thickness)
     {
         var model = shape.Model ?? throw new ArgumentException("3D-fräsning kräver en 3D-modell (Rita → 3D-modell från STL…).");
         if (op.ToolKind == ToolKind.VBit) throw new ArgumentException("3D-fräsning görs med rak fräs, kulfräs eller konisk kulfräs, inte V-fräs.");
         if (model.DepthMm > thickness + 1e-9) throw new ArgumentException($"Modellens djup ({model.DepthMm:0.##} mm) är större än materialet ({thickness:0.##} mm).");
-        var map = Heightmap.Build(shape);
+        double margin = op.ModelOnly ? OutlineMargin(shape, op) : 0;
+        var map = op.ModelOnly ? Heightmap.BuildWithin(shape, margin) : Heightmap.Build(shape);
         double r = op.ToolDiameter / 2;
         bool ball = op.ToolKind is ToolKind.BallNose or ToolKind.TaperedBallNose;
         bool finish = op.Kind == CamOperationKind.Carve3DFinish || (op.Kind == CamOperationKind.Carve3D && !op.SecondToolEnabled);
         bool rough = op.Kind == CamOperationKind.Carve3DRough || (op.Kind == CamOperationKind.Carve3D && op.SecondToolEnabled);
         double allowance = rough ? Math.Max(0, op.RoughAllowanceMm) : 0;
-        double step = Math.Max(op.ToolDiameter * op.StepoverPercent / 100, 0.05);
+        double step = Step(op);
         double sample = Math.Max(map.Cell, 0.1);
 
         // The tool's tip height at (x, y): the highest point under its end, lowered by the end's shape.
@@ -63,7 +86,7 @@ public static class Carve3DToolpaths
             return Math.Min(best, 0);
         }
 
-        double x0 = shape.X, x1 = shape.X + shape.Width, y0 = shape.Y, y1 = shape.Y + shape.Height;
+        double x0 = shape.X - margin, x1 = shape.X + shape.Width + margin, y0 = shape.Y - margin, y1 = shape.Y + shape.Height + margin;
         // The rows' direction: (c, s) from X. The grid is in the turned frame – u along the rows, v across them – and covers
         // the shape's rectangle; at 0° u = x and v = y. Grid points outside the rectangle meet untouched material (never cut).
         double angle = ((op.RasterAngleDeg % 180) + 180) % 180;
