@@ -68,6 +68,9 @@ public static class DrawingExport
             var layer = Get(LayerName(kind));
             switch (s.Kind)
             {
+                case ShapeKind.Rectangle when s.Model is not null:
+                    foreach (var p in CamGeometryChecks.CutOutline(s)) layer.Lines.Add(new Line(p, true));
+                    break;
                 case ShapeKind.Rectangle:
                     layer.Lines.Add(new Line(Rect(s.X, s.Y, s.Width, s.Height), true)); break;
                 case ShapeKind.Ellipse when Math.Abs(s.Width - s.Height) < 1e-6:

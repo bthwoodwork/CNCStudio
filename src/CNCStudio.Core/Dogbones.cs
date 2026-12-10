@@ -30,7 +30,7 @@ public static class Dogbones
         if (!AppliesTo(op) || p.IsDrill || p.IsFace || p.IsVCarve || p.Is3D) return p;
         double r = op.ToolDiameter / 2;
         var paths = p.Centerlines.Count > 0 ? p.Centerlines : new[] { p.Centerline };
-        var outline = CamGeometryChecks.Outline(shape);
+        var outline = CamGeometryChecks.CutOutline(shape);
         var result = paths.Select(path => CamDirection.WallOnRight(path, p, shape, op, outline) is bool right ? Add(path, right, r) : path).ToList();
         return p with { Centerline = result[0], Centerlines = result };
     }

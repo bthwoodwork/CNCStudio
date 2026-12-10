@@ -19,7 +19,7 @@ public static class CamDirection
         if (op.Direction == MillingDirection.Default || p.IsDrill || p.IsFace || p.Is3D) return p;   // a drilled hole has no direction
         bool wantRight = op.Direction == MillingDirection.Climb;
         var paths = p.Centerlines.Count > 0 ? p.Centerlines : new[] { p.Centerline };
-        var outline = CamGeometryChecks.Outline(shape);
+        var outline = CamGeometryChecks.CutOutline(shape);
         var result = paths.Select(path =>
         {
             bool? wallRight = p.IsHelix ? HelixWallOnRight(path) : p.IsPocket || p.IsVCarve ? PocketWallOnRight(path) : ContourWallOnRight(path, shape, op, outline);

@@ -91,7 +91,15 @@ public static class ContourToolpaths
         double r = operation.ToolDiameter / 2;
         double sign = operation.Kind == CamOperationKind.Outside ? 1 : -1;
         List<CamPoint> points;
-        if (shape.Kind == ShapeKind.Rectangle)
+        IReadOnlyList<IReadOnlyList<CamPoint>>? modelPaths = null;
+        if (shape.Model is not null)
+        {
+            // The model's own outline, not its box.
+            modelPaths = ModelOutline.Offset(shape, sign * r);
+            if (modelPaths.Count == 0) throw new ArgumentException("Fräsen är för stor för invändig konturfräsning.");
+            points = modelPaths[0].ToList();
+        }
+        else if (shape.Kind == ShapeKind.Rectangle)
         {
             double x0 = shape.X - sign * r, y0 = shape.Y - sign * r;
             double x1 = shape.X + shape.Width + sign * r;
@@ -131,6 +139,6 @@ public static class ContourToolpaths
             operation.UseTabs
             ? "Hållflikar är aktiverade men visas INTE i denna geometriförhandsvisning. Ej körbart fräsprogram."
             : "Endast XY-centrumlinje och planerade djupsteg. Inga säkra Z-rörelser eller G-code finns.")
-        { Centerlines = new IReadOnlyList<CamPoint>[] { points } };
+        { Centerlines = modelPaths ?? new IReadOnlyList<CamPoint>[] { points } };
     }
 }

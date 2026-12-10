@@ -936,7 +936,16 @@ public partial class MainWindow : Window
             DesignCanvas.Children.Add(element);
             if (s.Model is { } model)
             {
-                // A 3D model is shown as its box with its name and depth.
+                // A 3D model is shown as its box with its name and depth, and the outline that contours follow.
+                var edge = new StreamGeometry { FillRule = FillRule.EvenOdd };
+                using (var g = edge.Open())
+                    foreach (var path in ModelOutline.Region(s))
+                    {
+                        g.BeginFigure(new Point(path[0].x, path[0].y), false, true);
+                        g.PolyLineTo(path.Skip(1).Select(v => new Point(v.x, v.y)).ToList(), true, false);
+                    }
+                edge.Freeze();
+                DesignCanvas.Children.Add(new System.Windows.Shapes.Path { Data = edge, Stroke = element.Stroke, StrokeThickness = 1.2 / _zoom, IsHitTestVisible = false });
                 var label = new TextBlock { Text = $"3D: {model.Name} · {model.DepthMm:0.#} mm", FontSize = 12 / _zoom, Foreground = CanvasTheme.ShapeStroke, IsHitTestVisible = false };
                 Canvas.SetLeft(label, s.X + 3 / _zoom); Canvas.SetTop(label, s.Y + 3 / _zoom);
                 DesignCanvas.Children.Add(label);

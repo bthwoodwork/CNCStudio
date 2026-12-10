@@ -200,6 +200,8 @@ public partial class MainWindow
         var deepest = own.Where(o => o.Kind != CamOperationKind.Chamfer && o.Kind != CamOperationKind.Face).Select(o => (double?)o.TotalDepth).LastOrDefault();
         if (kind == CamOperationKind.PocketRest) deepest = own.Where(o => o.Kind == CamOperationKind.Pocket).Select(o => (double?)o.TotalDepth).LastOrDefault();
         op.TotalDepth = kind == CamOperationKind.Face ? 0.5 : Math.Min(deepest ?? 6, _document.HasMaterial ? _document.MaterialThickness : double.MaxValue);
+        // A contour around a 3D model cuts it out: through the material, not to the model's depth.
+        if (kind == CamOperationKind.Outside && shape.Model is not null && _document.HasMaterial) op.TotalDepth = _document.MaterialThickness;
         if (kind == CamOperationKind.Carve3DFinish) op.StepoverPercent = CamSecondPass.DefaultFinishStepoverPercent;
         return op;
     }

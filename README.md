@@ -1,4 +1,4 @@
-# CNC Studio – källkod (senaste: 0.9.108)
+# CNC Studio – källkod (senaste: 0.9.109)
 
 ## 0.5.6 – CAM-kontroll av fastspänningar (XY)
 
@@ -265,6 +265,16 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
 **Tester:** 316 tester. Inte testad mot riktig maskin ännu.
 ### Release-bygge
 `powershell -ExecutionPolicy Bypass -File tools\publish.ps1` bygger en fristående `CNC Studio.exe` (ingen .NET-installation behövs) med `Installera.txt` till `<CNC Studio-mappen>\Programversioner\CNC Studio <version>`. CNC Studio-mappen är synkmappen (Arkiv → Synkmapp), annars Dokument\CNC Studio. En befintlig version skrivs aldrig över.
+
+## 0.9.109 – Konturen följer 3D-modellen
+
+- **Utvändig och invändig kontur på en 3D-modell följer modellens egen ytterkant** sedd uppifrån. Förut följde de den fyrkantiga rutan runt modellen. Fasning och export av ritningen (SVG/DXF) följer också ytterkanten.
+- Hål rakt igenom modellen skärs ut före ytterkanten, om fräsen får plats i dem.
+- Modellens ytterkant ritas i rutan i Design och CAM.
+- En ny utvändig kontur på en 3D-modell får hela materialets tjocklek som djup. Förut fick den modellens djup och skar inte igenom.
+- **Äldre projekt:** en kontur som redan finns på en 3D-modell följer ytterkanten när projektet öppnas. Vill du skära ut modellen som en rektangel: rita en rektangel och lägg konturen på den.
+
+**Tester:** 840.
 
 ## 0.9.108 – Hur många operationer som helst, var och en med egen fräs
 

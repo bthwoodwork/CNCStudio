@@ -119,7 +119,11 @@ public static class CamGeometryChecks
         return Inside(new CamPoint((a.X + b.X) / 2, (a.Y + b.Y) / 2), polygons);
     }
 
-    /// <summary>Closed outline polygons of a shape (no repeated end point).</summary>
+    /// <summary>The edge a contour follows: the shape's outline – for a 3D model its own outline seen from above, not its box.</summary>
+    public static IReadOnlyList<IReadOnlyList<CamPoint>> CutOutline(DesignShape s) => s.Model is null ? Outline(s)
+        : ModelOutline.Region(s).Select(p => (IReadOnlyList<CamPoint>)p.Select(v => new CamPoint(v.x, v.y)).ToList()).ToList();
+
+    /// <summary>Closed outline polygons of a shape (no repeated end point). A 3D model is its box: 3D carving clears all of it.</summary>
     public static IReadOnlyList<IReadOnlyList<CamPoint>> Outline(DesignShape s)
     {
         switch (s.Kind)

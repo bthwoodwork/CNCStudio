@@ -44,7 +44,11 @@ public static class ChamferToolpaths
     public static IReadOnlyList<IReadOnlyList<CamPoint>> Outline(DesignShape s)
     {
         var result = new List<IReadOnlyList<CamPoint>>();
-        if (s.Kind == ShapeKind.Rectangle || s.Model is not null)
+        if (s.Model is not null)
+        {
+            foreach (var p in CamGeometryChecks.CutOutline(s)) result.Add(p.Append(p[0]).ToList());
+        }
+        else if (s.Kind == ShapeKind.Rectangle)
         {
             result.Add(new List<CamPoint> { new(s.X, s.Y), new(s.X + s.Width, s.Y), new(s.X + s.Width, s.Y + s.Height), new(s.X, s.Y + s.Height), new(s.X, s.Y) });
         }
