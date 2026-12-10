@@ -46,7 +46,7 @@ public sealed record ExportBlocker(ExportBlockerKind Kind, string Message, Guid?
 /// </summary>
 public static class GCodeGenerator
 {
-    public const string Generator = "CNC Studio 0.9.106";
+    public const string Generator = "CNC Studio 0.9.108";
 
     public static IReadOnlyList<string> BlockingReasons(CncDocument doc, CamReport report) =>
         Blockers(doc, report).Select(b => b.Message).ToList();
@@ -61,7 +61,7 @@ public static class GCodeGenerator
         if (report.Operations.Count == 0)
             list.Add(new(ExportBlockerKind.NoOperations, "Det finns inga CAM-operationer."));
         foreach (var f in report.AllFindings.Where(f => f.Severity == CamSeverity.Critical)
-                     .GroupBy(f => (f.Code, f.ShapeId)).Select(g => g.First()))
+                     .GroupBy(f => (f.Code, f.ShapeId, f.HasSegment ? "" : f.Message)).Select(g => g.First()))
             list.Add(new(ExportBlockerKind.CriticalFinding, "Kritiskt: " + f.Message, f.ShapeId, f.Code));
         foreach (var o in report.Operations.Where(o => !o.Analyzed))
             list.Add(o.Stale
@@ -85,7 +85,38 @@ public static class GCodeGenerator
         string.IsNullOrWhiteSpace(op.ToolName) ? $"Fras {F(op.ToolDiameter)} mm" : op.ToolName!.Trim();
 
     /// <summary>
-    /// One program per tool, in the order the operations would run (inside contours and pockets before
+    /// Which operations (indices in the report) go in which program, in run order. A program has one tool, and a tool
+    /// normally one program – but a shape's operations always run in their order: when one needs a tool again after
+    /// another tool's operation on the same shape, that is a new program. Nothing runs before the facing.
+    /// </summary>
+    public static IReadOnlyList<IReadOnlyList<int>> Programs(CamReport report)
+    {
+        var planned = report.Motion.OperationOrder.ToList();
+        // Not planned (error or stale): same rule as the planner, after the planned ones.
+        (int, int, int) Rank(int i)
+        {
+            int k = planned.IndexOf(i);
+            return k >= 0 ? (0, k, 0) : (1, CamSecondPass.RunClass(report.Operations[i].Operation.Kind), i);
+        }
+        var programs = new List<((string, double, ToolKind) Tool, List<int> Operations)>();
+        var lastOfShape = new Dictionary<Guid, int>();
+        int lastFacing = 0;
+        foreach (int i in Enumerable.Range(0, report.Operations.Count).OrderBy(Rank))
+        {
+            var op = report.Operations[i].Operation;
+            var tool = ToolKey(op);
+            int from = Math.Max(lastFacing, lastOfShape.GetValueOrDefault(op.ShapeId));
+            int at = programs.FindIndex(Math.Min(from, programs.Count), p => p.Tool == tool);
+            if (at < 0) { at = programs.Count; programs.Add((tool, new())); }
+            programs[at].Operations.Add(i);
+            lastOfShape[op.ShapeId] = at;
+            if (op.Kind == CamOperationKind.Face) lastFacing = at;
+        }
+        return programs.Select(p => (IReadOnlyList<int>)p.Operations).ToList();
+    }
+
+    /// <summary>
+    /// One program per tool (<see cref="Programs"/>), in the order the operations would run (inside contours and pockets before
     /// outside contours). Each program has its own motion plan and is verified on its own. If anything
     /// blocks export, no program is made.
     /// </summary>
@@ -94,15 +125,11 @@ public static class GCodeGenerator
     {
         var blocking = BlockingReasons(doc, report);
         if (blocking.Count > 0) return (Array.Empty<GCodeJob>(), blocking);
-        var order = report.Motion.OperationOrder.ToList();
-        int Rank(int i) { int k = order.IndexOf(i); return k < 0 ? int.MaxValue : k; }
-        var groups = report.Operations.Select((o, i) => (Op: o, Index: i))
-            .GroupBy(x => ToolKey(x.Op.Operation))
-            .OrderBy(g => g.Min(x => Rank(x.Index))).ToList();
+        var groups = Programs(report);
         var jobs = new List<GCodeJob>();
         for (int n = 0; n < groups.Count; n++)
         {
-            var ops = groups[n].OrderBy(x => x.Index).Select(x => x.Op).ToList();
+            var ops = groups[n].OrderBy(i => i).Select(i => report.Operations[i]).ToList();
             var (motion, findings) = MotionPlanner.Plan(doc, ops);
             var sub = new CamReport(ops) { Motion = motion, GlobalFindings = findings };
             var label = ToolLabel(ops[0].Operation);

@@ -6,7 +6,7 @@ namespace CNCStudio.Desktop;
 
 /// <summary>
 /// CAM-mallar: saved Fräsning settings with a name (Inställningar\cam-mallar.json, synced like the tool library).
-/// Choosing one fills in the settings and saves them on the selected shape at once; Spara som mall… keeps the
+/// Choosing one replaces the operation shown in Fräsning (or adds one) and saves it at once; Spara som mall… keeps the
 /// settings shown; ⋯ removes one.
 /// </summary>
 public partial class MainWindow
@@ -33,11 +33,21 @@ public partial class MainWindow
         _loadingTemplates = true; CamTemplatePicker.SelectedIndex = 0; _loadingTemplates = false;
         if (_selected is null) { Error("Markera en form först – mallen används på den."); return; }
         if (!_document.HasMaterial) { Error("Lägg till material först (Egenskaper → Projekt och material)."); return; }
-        _loadingCam = true;
-        try { FillCamFields(t.For(_selected.Id, _document.MaterialThickness)); }
-        finally { _loadingCam = false; }
-        UpdateCamSummary();
-        SaveCam_Click(this, new RoutedEventArgs());
+        // A template made with a second tool or a chamfer gives an operation for each; the shown operation is replaced.
+        var ops = CamSecondPass.Split(t.For(_selected.Id, _document.MaterialThickness));
+        if (ops.Select(o => CamValidation.GetError(o, _document.MaterialThickness)).FirstOrDefault(err => err is not null) is string problem) { Error(problem); return; }
+        if (_selected.Kind == ShapeKind.VectorPath && _selected.Contours.Any(c => !c.Closed)) { Error("Öppna polylinjer kan inte få area-baserade CAM-operationer. Stäng konturen först."); return; }
+        var replaced = ActiveOperation();
+        RememberChange();
+        int at = replaced is null ? -1 : _document.CamOperations.FindIndex(o => o.Id == replaced.Id);
+        if (at >= 0) { _document.CamOperations.RemoveAt(at); _document.CamOperations.InsertRange(at, ops); }
+        else if (ops.Count == 1) CamSecondPass.Insert(_document.CamOperations, ops[0]);
+        else _document.CamOperations.AddRange(ops);
+        ShowOperation((ops.FirstOrDefault(o => o.Kind is not (CamOperationKind.Chamfer or CamOperationKind.VCarveClear)) ?? ops[0]).Id);
+        _showContourPreview = true;
+        if (ContourVisibilityCheck is not null) ContourVisibilityCheck.IsChecked = true;
+        _camReport = _camPlanner.Review(_document, computeShapes: new[] { _selected.Id });
+        Render();
         StatusText.Text = $"Mallen \"{t.Name}\" används på {CamPlanner.Label(_document, _selected)}.";
     }
 
@@ -87,6 +97,7 @@ public partial class MainWindow
     {
         CamOperationKind.Outside => "Utskärning", CamOperationKind.Inside => "Invändig", CamOperationKind.Pocket => "Ficka",
         CamOperationKind.Drill => "Borrning", CamOperationKind.Face => "Planfräsning", CamOperationKind.VCarve => "V-carve",
-        CamOperationKind.VCarvePlug => "Inlay-hane", CamOperationKind.Chamfer => "Fasning", CamOperationKind.Carve3D => "3D", _ => k.ToString()
+        CamOperationKind.VCarvePlug => "Inlay-hane", CamOperationKind.Chamfer => "Fasning", CamOperationKind.Carve3D => "3D",
+        CamOperationKind.Carve3DRough => "3D grov", CamOperationKind.Carve3DFinish => "3D fin", CamOperationKind.PocketRest => "Fickdetaljer", CamOperationKind.VCarveClear => "V-carve bottnar", _ => k.ToString()
     };
 }

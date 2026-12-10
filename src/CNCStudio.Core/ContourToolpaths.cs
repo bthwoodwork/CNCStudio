@@ -72,7 +72,7 @@ public static class ContourToolpaths
             return ChamferToolpaths.Generate(shape, operation);
         if (operation.Kind == CamOperationKind.Pocket)
             return PocketToolpaths.Generate(shape, operation, materialThickness);
-        if (operation.Kind is CamOperationKind.Carve3D or CamOperationKind.Carve3DFinish)
+        if (operation.Kind is CamOperationKind.Carve3D or CamOperationKind.Carve3DRough or CamOperationKind.Carve3DFinish)
             return Carve3DToolpaths.Generate(shape, operation, materialThickness);
         if (operation.Kind is CamOperationKind.PocketRest or CamOperationKind.VCarveClear)
             return CamSecondPass.Generate(shape, operation, materialThickness);

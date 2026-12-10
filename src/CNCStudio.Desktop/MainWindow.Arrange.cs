@@ -80,7 +80,7 @@ public partial class MainWindow
         foreach (var (copy, source) in copies)
         {
             _document.Shapes.Add(copy);
-            if (_document.CamOperations.FirstOrDefault(o => o.ShapeId == source.Id) is CamOperation op)
+            foreach (var op in _document.CamOperations.Where(o => o.ShapeId == source.Id).ToList())
                 _document.CamOperations.Add(op.CopyFor(copy.Id));
         }
         Render();

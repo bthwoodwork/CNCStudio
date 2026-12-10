@@ -31,8 +31,6 @@ public partial class MainWindow
     {
         if (CamToolPicker is null) return;
         var keep = _loadingCam;
-        // The second tool stays chosen when the library is read again (the main tool is restored by the callers).
-        var second = SecondTool?.Name;
         _loadingCam = true;
         try
         {
@@ -40,63 +38,8 @@ public partial class MainWindow
             CamToolPicker.ItemsSource = new[] { CustomTool }
                 .Concat(_tools.Tools.OrderBy(t => _tools.CategoryOrder(t.CategoryOrDefault)).ThenBy(t => t.Diameter).ThenBy(t => t.Name)).ToList();
             CamToolPicker.SelectedIndex = 0;
-            if (CamSecondTool is not null)
-            {
-                CamSecondTool.ItemsSource = null;
-                CamSecondTool.ItemsSource = new[] { CustomTool }
-                    .Concat(_tools.Tools.Where(t => t.Kind != ToolKind.VBit).OrderBy(t => t.Diameter).ThenBy(t => t.Name)).ToList();
-                CamSecondTool.SelectedIndex = 0;
-                if (second is not null) SelectSecondTool(second);
-            }
         }
         finally { _loadingCam = keep; }
-        if (second is not null) UpdateCamSummary();
-    }
-
-    /// <summary>The second tool's (the chamfer's) feed, plunge and speed have values of their own: from the operation or the library.</summary>
-    private bool _secondSpeedsSet, _chamferSpeedsSet;
-
-    private static void SetSpeeds(TextBox feed, TextBox plunge, TextBox rpm, double f, double p, double r)
-    { feed.Text = F(f); plunge.Text = F(p); rpm.Text = F(r); }
-
-    /// <summary>
-    /// A second tool or chamfer that was just switched on starts from the main tool's feed, plunge and speed; choosing
-    /// a library tool then fills in that tool's. Only the first time, so typed values survive switching it off and on.
-    /// </summary>
-    private void SeedExtraToolSpeeds()
-    {
-        if (CamFeed is null || CamPlunge is null || CamRpm is null) return;   // the XAML is still loading
-        if (!_secondSpeedsSet && CamSecondEnabled?.IsChecked == true)
-        {
-            _secondSpeedsSet = true;
-            (CamSecondFeed.Text, CamSecondPlunge.Text, CamSecondRpm.Text) = (CamFeed.Text, CamPlunge.Text, CamRpm.Text);
-        }
-        if (!_chamferSpeedsSet && CamChamferEnabled?.IsChecked == true)
-        {
-            _chamferSpeedsSet = true;
-            (CamChamferFeed.Text, CamChamferPlunge.Text, CamChamferRpm.Text) = (CamFeed.Text, CamPlunge.Text, CamRpm.Text);
-        }
-    }
-
-    private ToolDefinition? SecondTool => CamSecondTool?.SelectedItem is ToolDefinition t && t != CustomTool ? t : null;
-
-    private void SelectSecondTool(string? name)
-    {
-        if (CamSecondTool?.ItemsSource is not IEnumerable<ToolDefinition> items) return;
-        CamSecondTool.SelectedItem = items.FirstOrDefault(t => t != CustomTool && t.Name == name) ?? CustomTool;
-    }
-
-    private void CamSecondTool_Changed(object sender, SelectionChangedEventArgs e)
-    {
-        if (_loadingCam || SecondTool is not ToolDefinition t) return;
-        var v = t.CuttingFor(_document.MaterialId);
-        CamSecondDiameter.Text = F(t.Diameter);
-        CamSecondPass.Text = F(v.DepthPerPass);
-        // A new finishing tool starts from the usual stepover for its size; change it after choosing the tool.
-        CamSecondStepover.Text = F(Math.Round(CNCStudio.Core.CamSecondPass.DefaultFinishStepoverMm(t.Diameter), 3));
-        _secondSpeedsSet = true;
-        SetSpeeds(CamSecondFeed, CamSecondPlunge, CamSecondRpm, v.FeedRate, v.PlungeRate, v.SpindleRpm);
-        UpdateCamSummary();
     }
 
     /// <summary>Selects the library tool with this name, or "(egen)" if it is not in the library.</summary>
@@ -113,6 +56,7 @@ public partial class MainWindow
     private void CamTool_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (_loadingCam || CamToolPicker.SelectedItem is not ToolDefinition t || t == CustomTool) return;
+        _camDirty = true;
         var v = t.CuttingFor(_document.MaterialId);
         CamDiameter.Text = F(t.Diameter);
         if (t.Kind == ToolKind.VBit)
@@ -126,9 +70,10 @@ public partial class MainWindow
         CamPlunge.Text = F(v.PlungeRate);
         CamPass.Text = F(v.DepthPerPass);
         CamRpm.Text = F(v.SpindleRpm);
-        UpdateCamPanels();                       // names the tool the speeds are for
+        // A new finishing tool starts from the usual stepover for its size; change it after choosing the tool.
+        CamFinishStepover.Text = F(Math.Round(CamSecondPass.DefaultFinishStepoverMm(t.Diameter), 4));
         UpdateCamSummary();
-        StatusText.Text = t.Kind == ToolKind.VBit
+        StatusText.Text = t.Kind == ToolKind.VBit && CamKind.SelectedIndex == (int)CamOperationKind.VCarve
             ? $"V-fräs vald ({F(t.AngleDeg)}°): bearbetningen är V-carving."
             : v.Material is string m ? $"Skärdata för {t.Name} i {m} från verktygsbiblioteket."
             : _document.MaterialName is string pm ? $"{t.Name} har ingen skärdata för {pm} – standardvärdena används. Lägg till den i Verktygsbiblioteket."
@@ -205,7 +150,7 @@ public partial class MainWindow
         RememberChange();
         _document.MaterialId = id;
         _document.MaterialName = id is null ? null : _materials.Find(id)?.Name ?? _document.MaterialName;
-        var affected = _document.CamOperations.Where(_tools.HasToolFor).ToList();   // also by their second tool or chamfer
+        var affected = _document.CamOperations.Where(_tools.HasToolFor).ToList();
         if (affected.Count > 0 && AppDialog.Show(this,
                 $"Materialet är nu {(id is null ? "inte valt" : m.Name)}.\n\nUppdatera matning, nedmatning, djup per pass och varvtal för {affected.Count} operation(er) " +
                 "med fräsarnas skärdata för materialet (eller standardvärden där skärdata saknas)?",
@@ -213,6 +158,7 @@ public partial class MainWindow
         {
             foreach (var op in affected) _tools.ApplyCuttingData(op, id);
             _camPlanner.Clear();
+            _camDirty = false;                   // the fields show the new values
             RefreshCamSelection();
         }
         Render();

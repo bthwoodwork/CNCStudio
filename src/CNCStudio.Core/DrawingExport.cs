@@ -25,12 +25,12 @@ public static class DrawingExport
     {
         CamOperationKind.Outside => "Utskärning utvändig",
         CamOperationKind.Inside => "Utskärning invändig",
-        CamOperationKind.Pocket => "Ficka",
+        CamOperationKind.Pocket or CamOperationKind.PocketRest => "Ficka",
         CamOperationKind.Drill => "Borrning",
         CamOperationKind.Face => "Planfräsning",
-        CamOperationKind.VCarve => "V-carve",
+        CamOperationKind.VCarve or CamOperationKind.VCarveClear => "V-carve",
         CamOperationKind.VCarvePlug => "V-carve inlay hane",
-        CamOperationKind.Carve3D => "3D-fräsning",
+        CamOperationKind.Carve3D or CamOperationKind.Carve3DRough or CamOperationKind.Carve3DFinish => "3D-fräsning",
         CamOperationKind.Chamfer => "Fas",
         null => NoneLayer,
         _ => kind.ToString()!
@@ -64,7 +64,7 @@ public static class DrawingExport
         foreach (var s in doc.Shapes)
         {
             if (wanted is not null && !wanted.Contains(s)) continue;
-            var kind = doc.CamOperations.FirstOrDefault(o => o.ShapeId == s.Id)?.Kind;
+            var kind = CamSecondPass.MainOperation(doc.CamOperations, s.Id)?.Kind;
             var layer = Get(LayerName(kind));
             switch (s.Kind)
             {

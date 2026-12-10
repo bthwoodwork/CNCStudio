@@ -2,12 +2,13 @@
 
 CNC Studio är ritprogram, CAM och maskinstyrning i ett: du ritar det du vill fräsa, väljer hur varje form ska fräsas och kör programmet på maskinen – utan att byta program. Det är byggt för GRBL 1.1-maskiner som X-Carve.
 
-Programmet har två arbetsytor:
+Programmet har tre arbetsytor, som flikar längst upp till höger:
 
-- **Design (F1)** – rita, placera materialet och välj fräsning för varje form.
+- **Design (F1)** – rita och placera materialet.
+- **CAM (F2)** – välj hur varje form ska fräsas, kontrollera jobbet och exportera G-code.
 - **Maskin (F3)** – anslut, nolla, jogga, proba och kör program.
 
-**F2** visar fräsningen för den markerade formen, **F4** växlar mellan 2D och 3D.
+Den markerade formen följer med mellan Design och CAM: rita den, tryck **F2** och ställ in fräsningen. **F4** växlar mellan 2D och 3D.
 
 Den här manualen beskriver arbetsgången från ritning till färdig detalj. Använd innehållsförteckningen till vänster, eller sök med rutan ovanför texten.
 
@@ -31,7 +32,7 @@ Demomaskinens bord ligger 70 mm under Z-brytaren (MPos Z −70 efter homing), oc
 
 1. **Material:** ange bredd, höjd och tjocklek under *Projekt och material* och klicka *Lägg till material*.
 2. **Rita** former eller importera SVG/DXF.
-3. **Fräsning:** markera en form och välj bearbetning, fräs och djup i panelen *Fräsning*. Klicka *Spara CAM*.
+3. **CAM (F2):** markera en form och välj bearbetning, fräs och djup i panelen *Fräsning*. Klicka *Spara CAM*. Ska formen fräsas med flera fräsar: *＋ Lägg till* en operation för var och en.
 4. **Kontrollera** i *Jobb*-panelen och i 3D-vyn.
 5. **Maskin:** anslut, homa, nolla X/Y och Z (eller proba), *Ladda från projektet*, *Starta*.
 
@@ -112,7 +113,7 @@ Mått och läge för den markerade formen ändras exakt under **Egenskaper → M
 
 Hjulet zoomar, mittenknappen panorerar, **F** anpassar vyn till materialet.
 
-**Linjalerna** längs över- och vänsterkanten visar i Design arbetskoordinater: 0 (blå) är materialets nollpunkt, X0 Y0 i programmet, och Y växer bakåt som i G-coden. I Maskin mäter de bordet från hemhörnet – samma mått som under *Material på bordet*. **Visa → Linjal: material** och **Visa → Linjal: bord (arbetsytan)** tänder och släcker dem var för sig.
+**Linjalerna** längs över- och vänsterkanten visar i Design och CAM arbetskoordinater: 0 (blå) är materialets nollpunkt, X0 Y0 i programmet, och Y växer bakåt som i G-coden. I Maskin mäter de bordet från hemhörnet – samma mått som under *Material på bordet*. **Visa → Linjal: material** och **Visa → Linjal: bord (arbetsytan)** tänder och släcker dem var för sig.
 
 # Material och placering
 
@@ -133,7 +134,7 @@ Var materialet ligger på bordet spelar roll: CNC Studio kontrollerar att banorn
 - Under **Material på bordet** väljer du med 3 × 3 rutor vilken punkt på materialet X/Y gäller (ett hörn, mitten av en kant eller mitten), och skriver in var den punkten ska ligga – mätt från hemhörnet. Enter flyttar materialet.
 - **Lås materialet** så att det inte flyttas av misstag.
 
-Materialet flyttas bara i Design. I Maskin står det still.
+Materialet flyttas bara i Design. I CAM och Maskin står det still.
 
 ## Fastspänningar
 
@@ -141,9 +142,15 @@ Rita klämmor och block på bordet (**Maskin → Rita fastspänningsblock**, ell
 
 # Fräsning (CAM)
 
+## Arbetsytan CAM
+
+Fliken **CAM** (F2) har panelen **Fräsning** till höger och **Jobb** under ritytan. Körbanorna och hållflikarna visas på ritytan här, men inte i Design.
+
+I CAM kan du markera former men inte rita, flytta eller ta bort dem. Det gör du i Design (F1). **Högerklick på en form** kopierar, klistrar in eller tar bort dess CAM-inställningar.
+
 ## Välj bearbetning
 
-Markera en form och öppna panelen **Fräsning** (F2):
+Markera en form och välj i panelen **Fräsning**:
 
 - **Utvändig kontur** – skär ut formen, fräsen går utanför linjen.
 - **Invändig kontur** – fräsen går innanför linjen (hål, urtag).
@@ -152,19 +159,33 @@ Markera en form och öppna panelen **Fräsning** (F2):
 - **Planfräsning** – planar hela ytan rad för rad. Körs först.
 - **V-carving** – V-fräs, djupare där formen är bredare, skarpa hörn. För text och skyltar.
 - **Inlay-hane** – hanen i en V-carve inlay (se *Inlay*).
-- **3D-fräsning** – en STL-modell fräses i rader. Med *Andra fräs* grovfräser den första fräsen i nivåer och lämnar lite material på ytan, och den andra finfräser ytan i ett sicksack. Hur mycket som lämnas ställer du in i **Grovfräsningen sparar (mm)** under den andra fräsen (standard 0,5 mm, 0–5 mm). Finfräsningen fräser bara där modellen går under materialets ovansida. Plana ytor i nivå med materialet fräses inte – vill du plana materialet först, lägg en planfräsning före. Till finfräsningen passar en kulfräs eller en **konisk kulfräs** (tapered ball nose). Den koniska fräsens kon räknas med, så den skär inte in i branta väggar som är djupare än kulan. Finfräsningens **stegning (mm)** är avståndet mellan raderna. Mindre ger jämnare yta men längre tid, och tiden ungefär halveras när stegningen dubbleras. När en fräs väljs fylls 10 % av dess diameter i. För en kulfräs är 5–25 % av kulans diameter vanligt. **Dölj materialet i vyn** (under Projekt och material) visar bara ritningen och körbanorna: materialet blir en streckad kant i 2D och syns inte i 3D, och formerna ritas utan fyllning. Det gäller alla bearbetningar och ändrar inget i projektet. Kryssrutan på varje rad i panelen Jobb tänder och släcker operationens körbanor i 2D- och 3D-vyn. En programrad tänder och släcker alla sina operationer. Det påverkar bara vyn: släcker du finfräsningen ser du i 3D hur grovfräsningen lämnar materialet, men programmet fräser allt. Grovfräsningen och finfräsningen är två rader i panelen Jobb men en operation. Klickar du på finfräsningen står det *Visar: finfräsningen* överst i Fräsning, och den andra fräsens inställningar är markerade. **Radernas vinkel (°)**, under stegningen, styr riktningen på 3D-fräsningens rader mot X-axeln: 0 går längs X, 45 diagonalt och 90 längs Y. Vinkeln gäller både grovfräsningen och finfräsningen. Diagonala rader ger ofta en jämnare yta på kanter och detaljer som går längs X eller Y. Mellan grovfräsningens banor lyfter fräsen bara till 2 mm (höjden före nedmatning) över det högsta materialet kan vara på vägen. Den går i skärmatning till nästa bana och matar ner den korta biten, i stället för att lyfta till förflyttningshöjden. Förflyttningshöjden används bara när en fastspänning är i vägen. I 3D-banorna följer Z med X och Y i samma matning.
-- **Fasning** – V-fräsens spets följer formens kant och fasar den. Ange fasens bredd i stället för djup; djupet räknas ut från fräsens vinkel (90° ger lika djupt som brett).
+- **3D-grovfräsning och 3D-finfräsning** – en STL-modell fräses i rader, med en operation för varje fräs. Grovfräsningen går i nivåer och lämnar lite material på ytan. Finfräsningen följer ytan i ett sicksack och ska ligga efter grovfräsningen i listan. Lägg till flera finfräsningar om du vill gå från en grövre till en finare fräs. *3D-fräsning med en fräs* gör hela modellen i nivåer med samma fräs. Hur mycket grovfräsningen lämnar ställer du in i **Sparar till finfräsningen (mm)** (standard 0,5 mm, 0–5 mm). Finfräsningen fräser bara där modellen går under materialets ovansida. Plana ytor i nivå med materialet fräses inte – vill du plana materialet först, lägg en planfräsning före. Till finfräsningen passar en kulfräs eller en **konisk kulfräs** (tapered ball nose). Den koniska fräsens kon räknas med, så den skär inte in i branta väggar som är djupare än kulan. Finfräsningens **stegning (mm)** är avståndet mellan raderna. Mindre ger jämnare yta men längre tid, och tiden ungefär halveras när stegningen dubbleras. När en fräs väljs fylls 10 % av dess diameter i. För en kulfräs är 5–25 % av kulans diameter vanligt. **Dölj materialet i vyn** (under Projekt och material) visar bara ritningen och körbanorna: materialet blir en streckad kant i 2D och syns inte i 3D, och formerna ritas utan fyllning. Det gäller alla bearbetningar och ändrar inget i projektet. Kryssrutan på varje rad i panelen Jobb tänder och släcker operationens körbanor i 2D- och 3D-vyn. En programrad tänder och släcker alla sina operationer. Det påverkar bara vyn: släcker du finfräsningen ser du i 3D hur grovfräsningen lämnar materialet, men programmet fräser allt. **Radernas vinkel (°)**, under stegningen, styr riktningen på 3D-fräsningens rader mot X-axeln: 0 går längs X, 45 diagonalt och 90 längs Y. Varje operation har sin egen vinkel. Diagonala rader ger ofta en jämnare yta på kanter och detaljer som går längs X eller Y. Mellan grovfräsningens banor lyfter fräsen bara till 2 mm (höjden före nedmatning) över det högsta materialet kan vara på vägen. Den går i skärmatning till nästa bana och matar ner den korta biten, i stället för att lyfta till förflyttningshöjden. Förflyttningshöjden används bara när en fastspänning är i vägen. I 3D-banorna följer Z med X och Y i samma matning.
+- **Fickans detaljer** – en mindre fräs tar bara det den större inte nådde: hörn och smala partier. Fickfräsningen ska ligga före i listan och vara minst lika djup. Med flera detaljoperationer tar var och en det som de större fräsarna före den lämnade.
+- **V-carvingens bottnar** – en rak fräs rensar de breda plana bottnarna, och V-fräsen tar då bara kanterna. Djupet följer V-carvingen.
+- **Fasning** – V-fräsens spets följer formens kant och fasar den. Ange fasens bredd i stället för djup; djupet räknas ut från fräsens vinkel (90° ger lika djupt som brett). Ska delen också skäras ut läggs fasningen som en egen operation. Den körs före utskärningen, medan delen sitter fast.
+
+## Flera operationer på samma form
+
+Listan **Operationer på formen** överst i Fräsning visar den markerade formens operationer i den ordning de körs. Fälten under listan gäller den operation som är markerad, och varje operation har sin egen fräs och alla sina egna inställningar.
+
+- **＋ Lägg till** – välj bearbetning, sedan fräs och värden, och klicka *Spara CAM*. Du kan lägga till hur många du vill.
+- **Kopiera** – en till operation med samma inställningar, att ändra fräs eller värden på.
+- **▲ ▼** – kör operationen tidigare eller senare. Planfräsning körs alltid först och utvändig kontur sist.
+- **Ta bort** (längst ned) tar bara bort den markerade operationen.
+- Ändrade värden sparas när du byter till en annan operation på samma form. Byter du till en annan form behöver du klicka *Spara CAM* först.
+
+Maskinen har ingen verktygsväxlare, så varje fräs blir ett eget program. Operationer med samma fräs hamnar i samma program, även från olika former. Behövs en fräs igen efter en annan fräs på samma form blir det ett nytt program, så att ordningen hålls.
+
+Projekt från äldre versioner, där en andra fräs eller en fasning var ett tillägg inuti operationen, delas upp i egna operationer när de öppnas. Körbanorna blir desamma.
 
 ## Fräs, djup och hastigheter
 
-- **Fräs** väljs ur verktygsbiblioteket – diameter, matning, nedmatning, djup per pass och varvtal fylls i. Ändra fritt.
+- **Fräs** väljs ur verktygsbiblioteket – diameter, matning, nedmatning, djup per pass och varvtal fylls i. Ändra fritt. **Matning, nedmatning och varvtal** ligger direkt under fräsen och gäller bara den operationen.
 - **Totalt djup** och **djup per pass**. Vid genomskärning läggs **hållflikar** (antal, bredd, höjd) så att delen sitter kvar.
 - **Flytta hållflikarna själv** – dra en gul flik längs banan i ritytan. Högerklicka på en flik för att ta bort den eller fördela flikarna jämnt igen, och på banan för att lägga till en flik där. Flikar som skulle hamna för nära en annan läggs inte ut.
 - **Tunt sista lager i stället för flikar** (genomskärning) – sista passet stannar t.ex. 0,3 mm ovanför botten. Delarna sitter kvar i ett tunt lager och skärs med kniv eller slipas loss efteråt – inga flikar att putsa bort.
 - **Stegning** för ficka och planfräsning.
-- **Fasa övre kanten med V-fräs** (kontur och ficka) – ett eget program med V-fräsen längs kanten innan delen skärs ut, medan den sitter fast. Välj V-fräs ur biblioteket och fasbredd. V-fräsen har egna fält för matning, nedmatning och varvtal.
 - **Dogbones i innerhörn** (invändig och utvändig kontur, ficka) – ett runt urtag i varje skarpt hörn som fräsen inte når, så att en fyrkantig tapp eller del passar i det frästa. Rundade hörn och kurvor lämnas som de är.
-- **Andra fräs** – grovbearbetning med en stor fräs och finbearbetning eller detaljer med en mindre (ficka, V-carving och 3D). Den andra fräsen har egna fält för **matning, nedmatning och varvtal**. De fylls i från biblioteket när du väljer fräs och kan ändras. Fälten längst ned i Fräsning gäller fräsen överst.
 - **Avancerat:** rampad nedmatning (vinkel och matning) och fräsriktning (medfräsning eller motfräsning).
 
 Klicka **Spara CAM**. Banan räknas ut direkt och visas som grön streckad linje (fräscentrum) med gula hållflikar.
@@ -173,7 +194,7 @@ Klicka **Spara CAM**. Banan räknas ut direkt och visas som grön streckad linje
 
 Överst i Fräsning finns **mallar** – sparade inställningar med ett namn, t.ex. *V-carve 60°, 3 mm* eller *Utskärning 6 mm, 4 flikar*:
 
-- **Använd mall …**: välj en mall, så fylls inställningarna i och sparas på den markerade formen direkt.
+- **Använd mall …**: välj en mall, så ersätter den operationen som visas och sparas direkt. Lägg först till en operation om mallen ska bli en till.
 - **Spara som mall…**: sparar inställningarna som visas. Är djupet hela materialet blir mallen en genomskärning – den skär genom vilket material den än används på.
 - **⋯**: ta bort en mall.
 
@@ -410,7 +431,7 @@ Ett larm (ALARM) stoppar maskinen. Läs meddelandet i maskinpanelen, åtgärda o
 
 ## Tangentbordsgenvägar
 
-- **F1** Design, **F2** Fräsning, **F3** Maskin, **F4** 2D/3D, **Shift+F1** den här manualen
+- **F1** Design, **F2** CAM, **F3** Maskin, **F4** 2D/3D, **Shift+F1** den här manualen
 - **Ctrl+N / O / S** Nytt, Öppna, Spara – **Ctrl+Shift+S** Spara som
 - **Ctrl+Z / Y** Ångra, Gör om – **Ctrl+A** Markera alla – **Ctrl+D** Duplicera – **Delete** Ta bort
 - **Ctrl+G / Ctrl+Shift+G** Gruppera, Avgruppera – **Ctrl+R / Ctrl+Shift+R** Rotera 90° medurs, moturs

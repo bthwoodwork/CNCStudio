@@ -20,7 +20,7 @@ public partial class MainWindow
 {
     private string? _camTreeKey;
     private bool _syncingTree;
-    private CamOperation? _copiedCam;
+    private IReadOnlyList<CamOperation> _copiedCam = Array.Empty<CamOperation>();
 
     private static readonly SolidColorBrush TreeOk = Frozen(0x4C, 0xC3, 0x7A), TreeWarn = Frozen(0xF2, 0xB1, 0x3C),
         TreeCrit = Frozen(0xFF, 0x5A, 0x5A), TreeStale = Frozen(0x8C, 0xA3, 0xBA), TreeMuted = Frozen(0x8C, 0xA3, 0xBA),
@@ -46,7 +46,7 @@ public partial class MainWindow
         if (CamTreeView is null) return;
         var tree = CamTree.Build(_document, _camReport);
         var key = string.Join("|", tree.Programs.SelectMany(p => p.Operations.Select(o =>
-                      $"{p.Number}:{p.ToolLabel}:{o.Shape.Id}:{o.KindLabel}:{o.Detail}:{o.Status}:{Math.Round(o.CuttingMinutes, 1)}")))
+                      $"{p.Number}:{p.ToolLabel}:{o.Operation.Id}:{o.KindLabel}:{o.Detail}:{o.Status}:{Math.Round(o.CuttingMinutes, 1)}")))
                   + "#" + string.Join(",", tree.Unassigned.Select(u => u.Shape.Id));
         if (key != _camTreeKey)
         {
@@ -82,7 +82,7 @@ public partial class MainWindow
                     {
                         Header = Row(StatusBrush(op.Status), $"{op.KindLabel}  {op.ShapeLabel}", op.Detail, bold: false,
                             show: ViewToggle(new[] { op.Operation }, op.KindLabel)),
-                        Tag = op, ToolTip = OperationTip(op), ContextMenu = OperationMenu(op.Shape, hasCam: true)
+                        Tag = op, ToolTip = OperationTip(op), ContextMenu = OperationMenu(op.Shape, op.Operation.Id)
                     });
                 CamTreeView.Items.Add(node);
             }
@@ -92,7 +92,7 @@ public partial class MainWindow
                     IsExpanded = tree.Programs.Count == 0, ToolTip = "Objekt utan bearbetning – de fräses inte." };
                 foreach (var (shape, label) in tree.Unassigned)
                     node.Items.Add(new TreeViewItem { Header = Row(TreeStale, label, "ingen CAM", bold: false, hollow: true), Tag = shape,
-                        ContextMenu = OperationMenu(shape, hasCam: false) });
+                        ContextMenu = OperationMenu(shape) });
                 CamTreeView.Items.Add(node);
             }
             if (CamTreeView.Items.Count == 0)
@@ -123,11 +123,11 @@ public partial class MainWindow
 
     // ---- Showing or hiding operations in the views ----
 
-    /// <summary>Operations whose toolpaths are hidden in the 2D and 3D views (by shape and kind, so they stay hidden
+    /// <summary>Operations whose toolpaths are hidden in the 2D and 3D views (by identity, so they stay hidden
     /// when the toolpaths are recomputed). Only the views: the programs still cut every operation.</summary>
-    private readonly HashSet<(Guid ShapeId, CamOperationKind Kind)> _hiddenOps = new();
+    private readonly HashSet<Guid> _hiddenOps = new();
 
-    private bool IsHidden(CamOperation op) => _hiddenOps.Contains((op.ShapeId, op.Kind));
+    private bool IsHidden(CamOperation op) => _hiddenOps.Contains(op.Id);
 
     /// <summary>A tree row's check box: ticked = the operations show in the views. It never selects the row.</summary>
     private CheckBox ViewToggle(IReadOnlyList<CamOperation> ops, string what)
@@ -141,7 +141,7 @@ public partial class MainWindow
         {
             bool show = box.IsChecked == true;
             foreach (var o in ops)
-                if (show) _hiddenOps.Remove((o.ShapeId, o.Kind)); else _hiddenOps.Add((o.ShapeId, o.Kind));
+                if (show) _hiddenOps.Remove(o.Id); else _hiddenOps.Add(o.Id);
             e.Handled = true;
             StatusText.Text = show ? $"{what} visas i vyn." : $"{what} är dold i vyn – programmet fräser den ändå.";
             // After the click: the rows' boxes (a program's and its operations') are rebuilt to match, and the views redrawn.
@@ -164,10 +164,10 @@ public partial class MainWindow
     private void CamTree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
     {
         if (_syncingTree || (e.NewValue as TreeViewItem)?.Tag is not object tag) return;
-        _camPart = tag switch
+        var clicked = tag switch
         {
-            CamTreeOperation op => (op.Operation, op.Shape.Id),
-            CamTreeProgram { Operations.Count: > 0 } p => (p.Operations[0].Operation, p.Operations[0].Shape.Id),
+            CamTreeOperation op => op.Operation,
+            CamTreeProgram { Operations.Count: > 0 } p => p.Operations[0].Operation,
             _ => null,
         };
         // The tree already shows what was clicked: while the drawing and the panels follow, the tree's own selection
@@ -175,13 +175,19 @@ public partial class MainWindow
         _selectingFromTree = true;
         try
         {
+            // Another operation of the same shape: what was typed for the one shown is saved first.
+            if (clicked is not null && clicked.Id != _shownOperation.Operation)
+            {
+                if (clicked.ShapeId == _selected?.Id && !KeepOperationEdits()) return;
+                ShowOperation(clicked.Id);
+            }
             switch (tag)
             {
                 case CamTreeOperation op: SelectOnly(new[] { op.Shape }); break;
                 case DesignShape shape: SelectOnly(new[] { shape }); break;
                 case CamTreeProgram program: SelectOnly(program.Operations.Select(o => o.Shape).Distinct().ToList()); break;
             }
-            ShowCamPart(scroll: true);
+            Dispatcher.BeginInvoke(new Action(() => CamSelectionLabel?.BringIntoView()), System.Windows.Threading.DispatcherPriority.Loaded);
         }
         finally { _selectingFromTree = false; }
     }
@@ -189,45 +195,7 @@ public partial class MainWindow
     /// <summary>True while a click in the tree is being handled: the tree is then not rebuilt or reselected.</summary>
     private bool _selectingFromTree;
 
-    // ---- Which part of Fräsning a tree row is ----
-
-    /// <summary>The operation of the tree row last clicked, and its shape: a shape's second tool (3D finishing,
-    /// pocket details, V-carve bottoms) and its chamfer are rows of their own, but settings in the shape's one operation.</summary>
-    private (CamOperation Operation, Guid ShapeId)? _camPart;
-
     private static readonly SolidColorBrush CamPartHighlight = Frozen(0x2A, 0x4A, 0x6E);
-
-    /// <summary>
-    /// Shows in Fräsning which part the clicked tree row is: the label says it, the part (the second tool's fields or
-    /// the chamfer's) is highlighted and, from the tree, scrolled into view. Rows of the same shape share the panel,
-    /// so without this a click on the finishing row looked like nothing happened.
-    /// </summary>
-    private void ShowCamPart(bool scroll)
-    {
-        if (CamSelectionLabel is null || SecondToolPanel is null || ChamferPanel is null) return;
-        var part = _camPart is { } p && _selected is not null && _selection.Count == 1 && p.ShapeId == _selected.Id ? p.Operation : null;
-        bool second = part?.Kind is CamOperationKind.Carve3DFinish or CamOperationKind.PocketRest or CamOperationKind.VCarveClear;
-        bool chamfer = part is { Kind: CamOperationKind.Chamfer, Parent: not null };
-        SecondToolPanel.Background = second ? CamPartHighlight : null;
-        ChamferPanel.Background = chamfer ? CamPartHighlight : null;
-        string? which = part?.Kind switch
-        {
-            CamOperationKind.Carve3DFinish => "finfräsningen – den andra fräsen, markerad längre ned",
-            CamOperationKind.PocketRest => "detaljpasset – den andra fräsen, markerad längre ned",
-            CamOperationKind.VCarveClear => "bottenpasset – den andra fräsen, markerad längre ned",
-            CamOperationKind.Chamfer when chamfer => "fasningen – markerad längre ned",
-            CamOperationKind.Carve3D when part.SecondToolEnabled => "grovfräsningen – den första fräsen",
-            _ => null,
-        };
-        const string marker = "\nVisar: ";
-        var text = CamSelectionLabel.Text;
-        int at = text.IndexOf(marker, StringComparison.Ordinal);
-        if (at >= 0) text = text[..at];
-        CamSelectionLabel.Text = which is null ? text : text + marker + which + ".";
-        if (!scroll) return;
-        FrameworkElement target = second ? SecondToolPanel : chamfer ? ChamferPanel : CamSelectionLabel;
-        Dispatcher.BeginInvoke(new Action(() => target.BringIntoView()), System.Windows.Threading.DispatcherPriority.Loaded);
-    }
 
     private void SelectOnly(IReadOnlyList<DesignShape> shapes)
     {
@@ -239,25 +207,28 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Highlights one tree row of the object selected in the drawing. An object can have several rows (3D roughing and
-    /// its finishing are two programs with the same shape), but a tree has one selected row: the row already selected
-    /// stays if it belongs to the object, else the first one. Selecting every matching row made the rows take the
+    /// Highlights one tree row of the object selected in the drawing. An object can have several rows (one per
+    /// operation), but a tree has one selected row: the operation shown in Fräsning. Selecting every matching row made the rows take the
     /// selection and the keyboard focus from each other without end – a stack overflow that closed the program.
     /// </summary>
     private void SyncTreeSelection()
     {
         if (CamTreeView is null || _selectingFromTree) return;
-        // A program row that holds the selected object stays selected.
-        if (CamTreeView.SelectedItem is TreeViewItem { Tag: CamTreeProgram program } && _selected is not null &&
-            program.Operations.Any(o => o.Shape.Id == _selected.Id)) return;
+        // Not _shownOperation: the fields are read after the tree is updated. A new, unsaved operation has no row.
+        var active = ActiveOperation()?.Id;
+        // A program row that holds the operation shown stays selected.
+        if (CamTreeView.SelectedItem is TreeViewItem { Tag: CamTreeProgram program } && active is not null &&
+            program.Operations.Any(o => o.Operation.Id == active)) return;
         _syncingTree = true;
         try
         {
             var rows = CamTreeView.Items.OfType<TreeViewItem>().SelectMany(g => g.Items.OfType<TreeViewItem>()).ToList();
-            bool Matches(TreeViewItem item) =>
-                _selected is not null && _selection.Count == 1 &&
-                (item.Tag switch { CamTreeOperation o => o.Shape, DesignShape s => s, _ => null }) is { } shape && shape.Id == _selected.Id;
-            var target = rows.FirstOrDefault(r => r.IsSelected && Matches(r)) ?? rows.FirstOrDefault(Matches);
+            var target = _selected is null || _selection.Count != 1 ? null : rows.FirstOrDefault(r => r.Tag switch
+            {
+                CamTreeOperation o => o.Operation.Id == active,
+                DesignShape s => s.Id == _selected.Id,
+                _ => false,
+            });
             foreach (var item in rows)
                 if (item.IsSelected && !ReferenceEquals(item, target)) item.IsSelected = false;
             if (target is { IsSelected: false }) target.IsSelected = true;
@@ -267,56 +238,79 @@ public partial class MainWindow
 
     // ---- Right-click ----
 
-    private ContextMenu OperationMenu(DesignShape shape, bool hasCam)
+    /// <summary>The menu of an operation (a tree row), or of a whole shape (<paramref name="operationId"/> null: in the drawing).</summary>
+    private ContextMenu OperationMenu(DesignShape shape, Guid? operationId = null)
     {
         var menu = new ContextMenu();
-        void Add(string header, Action action, bool enabled = true)
+        // Filled when opened: what can be pasted, and the shape's operations, may have changed since the tree was built.
+        menu.Opened += (_, _) => Fill();
+        Fill();
+        return menu;
+
+        void Fill()
         {
-            var mi = new MenuItem { Header = header, IsEnabled = enabled };
-            mi.Click += (_, _) => action();
-            menu.Items.Add(mi);
-        }
-        if (hasCam)
-        {
-            Add("Kopiera CAM-inställningar", () =>
+            menu.Items.Clear();
+            void Add(string header, Action action)
             {
-                _copiedCam = _document.CamOperations.FirstOrDefault(o => o.ShapeId == shape.Id);
-                StatusText.Text = "CAM-inställningar kopierade – högerklicka på ett annat objekt och välj Klistra in.";
-            });
-        }
-        Add(_copiedCam is null ? "Klistra in CAM-inställningar" : $"Klistra in CAM-inställningar ({CamTree.KindLabel(_copiedCam.Kind)}, Ø {_copiedCam.ToolDiameter:0.###} mm)",
-            () => PasteCam(shape), _copiedCam is not null);
-        if (hasCam)
-            Add("Ta bort CAM", () =>
+                var mi = new MenuItem { Header = header };
+                mi.Click += (_, _) => action();
+                menu.Items.Add(mi);
+            }
+            var own = _document.CamOperations.Where(o => o.ShapeId == shape.Id).ToList();
+            var one = own.FirstOrDefault(o => o.Id == operationId) ?? (own.Count == 1 ? own[0] : null);
+            var add = new MenuItem { Header = "Lägg till operation" };
+            add.Click += (_, _) =>
+            {
+                if (_selected != shape) SelectOnly(new[] { shape });
+                var kinds = AddOperationMenu();
+                kinds.PlacementTarget = this;
+                kinds.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+                kinds.IsOpen = true;
+            };
+            menu.Items.Add(add);
+            if (one is not null) Add("Kopiera operationen på formen", () => { SelectOnly(new[] { shape }); DuplicateOperation(one.Id); });
+            menu.Items.Add(new Separator());
+            if (one is not null) Add("Kopiera CAM-inställningar", () => CopyCam(new[] { one }));
+            if (own.Count > 1) Add($"Kopiera formens alla {own.Count} operationer", () => CopyCam(own));
+            string what = _copiedCam.Count == 1 ? $"{CamTree.KindLabel(_copiedCam[0].Kind)}, Ø {_copiedCam[0].ToolDiameter:0.###} mm" : $"{_copiedCam.Count} operationer";
+            if (_copiedCam.Count == 0) menu.Items.Add(new MenuItem { Header = "Klistra in CAM-inställningar", IsEnabled = false });
+            else if (own.Count == 0) Add($"Klistra in CAM-inställningar ({what})", () => PasteCam(shape, replace: false));
+            else
+            {
+                Add($"Klistra in och lägg till ({what})", () => PasteCam(shape, replace: false));
+                Add($"Klistra in och ersätt formens CAM ({what})", () => PasteCam(shape, replace: true));
+            }
+            if (own.Count == 0) return;
+            menu.Items.Add(new Separator());
+            if (one is not null) Add("Ta bort operationen", () => RemoveOperation(one.Id));
+            if (own.Count > 1) Add("Ta bort all CAM från formen", () =>
             {
                 RememberChange();
                 _document.CamOperations.RemoveAll(o => o.ShapeId == shape.Id);
+                _camDirty = false; _shownOperation = default;
+                Render();
                 StatusText.Text = $"CAM borttagen från {CamPlanner.Label(_document, shape)}.";
-                RefreshCamSelection(); Render();
             });
-        // Rebuilt when opened so "Klistra in" reflects what was copied last.
-        menu.Opened += (_, _) =>
-        {
-            if (menu.Items.Count == 0) return;
-            var paste = menu.Items.OfType<MenuItem>().FirstOrDefault(m => (m.Header as string)?.StartsWith("Klistra in") == true);
-            if (paste is null) return;
-            paste.IsEnabled = _copiedCam is not null;
-            paste.Header = _copiedCam is null ? "Klistra in CAM-inställningar"
-                : $"Klistra in CAM-inställningar ({CamTree.KindLabel(_copiedCam.Kind)}, Ø {_copiedCam.ToolDiameter:0.###} mm)";
-        };
-        return menu;
+        }
     }
 
-    private void PasteCam(DesignShape target)
+    private void CopyCam(IReadOnlyList<CamOperation> ops)
     {
-        if (_copiedCam is null) return;
-        var op = _copiedCam.CopyFor(target.Id);
-        if (CamValidation.GetError(op, _document.MaterialThickness) is string err) { Error(err); return; }
+        _copiedCam = ops.Select(o => o.Clone()).ToList();
+        StatusText.Text = "CAM-inställningar kopierade – högerklicka på ett annat objekt och välj Klistra in.";
+    }
+
+    private void PasteCam(DesignShape target, bool replace)
+    {
+        if (_copiedCam.Count == 0) return;
+        var ops = _copiedCam.Select(o => o.CopyFor(target.Id)).ToList();
+        if (ops.Select(o => CamValidation.GetError(o, _document.MaterialThickness)).FirstOrDefault(err => err is not null) is string problem) { Error(problem); return; }
         RememberChange();
-        _document.CamOperations.RemoveAll(o => o.ShapeId == target.Id);
-        _document.CamOperations.Add(op);
+        if (replace) _document.CamOperations.RemoveAll(o => o.ShapeId == target.Id);
+        _document.CamOperations.AddRange(ops);
+        ShowOperation(ops[0].Id);
+        Render();
         StatusText.Text = $"CAM-inställningar inklistrade på {CamPlanner.Label(_document, target)}.";
-        RefreshCamSelection(); Render();
     }
 
     /// <summary>
@@ -340,16 +334,16 @@ public partial class MainWindow
     {
         var menu = new ContextMenu();
         var export = new MenuItem { Header = $"Exportera bara program {program.Number} ({program.ToolLabel})…" };
-        export.Click += (_, _) => ExportOneProgram(program.ToolLabel);
+        export.Click += (_, _) => ExportOneProgram(program.Number, program.ToolLabel);
         menu.Items.Add(export);
         return menu;
     }
 
-    /// <summary>Exports the program of one tool (all checks as for a full export).</summary>
-    private void ExportOneProgram(string toolLabel)
+    /// <summary>Exports one program (all checks as for a full export). The same tool can have several programs.</summary>
+    private void ExportOneProgram(int number, string toolLabel)
     {
         if (GenerateCheckedJobs("Exportera program") is not { } jobs) return;
-        var job = jobs.FirstOrDefault(j => j.ToolLabel == toolLabel);
+        var job = jobs.FirstOrDefault(j => j.Number == number && j.ToolLabel == toolLabel);
         if (job is null) { Error("Programmet finns inte längre – beräkna körbanorna igen."); return; }
         if (!ConfirmProgram(job, "Exportera program", "Exportera")) return;
         var dialog = new SaveFileDialog

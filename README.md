@@ -1,4 +1,4 @@
-# CNC Studio – källkod (senaste: 0.9.106)
+# CNC Studio – källkod (senaste: 0.9.108)
 
 ## 0.5.6 – CAM-kontroll av fastspänningar (XY)
 
@@ -265,6 +265,38 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
 **Tester:** 316 tester. Inte testad mot riktig maskin ännu.
 ### Release-bygge
 `powershell -ExecutionPolicy Bypass -File tools\publish.ps1` bygger en fristående `CNC Studio.exe` (ingen .NET-installation behövs) med `Installera.txt` till `<CNC Studio-mappen>\Programversioner\CNC Studio <version>`. CNC Studio-mappen är synkmappen (Arkiv → Synkmapp), annars Dokument\CNC Studio. En befintlig version skrivs aldrig över.
+
+## 0.9.108 – Hur många operationer som helst, var och en med egen fräs
+
+- **Flera operationer per form.** Överst i Fräsning finns listan *Operationer på formen*. *＋ Lägg till* ger en ny operation, och det finns ingen gräns för antalet. Förut hade en form en enda operation.
+- **Varje operation har hela sin egen setup:** bearbetning, fräs, matning, nedmatning, varvtal, djup, djup per pass, stegning, flikar, ramp och fräsriktning. Fälten gäller den operation som är markerad i listan.
+- **Hastigheterna ligger direkt under fräsen** de hör till. Förut låg den första fräsens värden längst ned, under den andra fräsens.
+- **Andra fräs och Fasa övre kanten är egna operationer** i stället för tillägg inuti en annan:
+  - *3D-grovfräsning* och *3D-finfräsning*. Lägg till flera finfräsningar för finare och finare fräsar. Radernas vinkel ställs in för var och en.
+  - *Fickans detaljer* tar bara det de större fräsarna före den i listan inte nådde.
+  - *V-carvingens bottnar* rensar de breda bottnarna, och V-fräsen tar då bara kanterna.
+  - *Fasning* läggs före utskärningen.
+- **Äldre projekt** delas upp när de öppnas och ger samma G-code som förut. Ett projekt som sparas i 0.9.108 kan inte öppnas rätt i äldre versioner.
+- **Ordningen** på formen är listans, och ▲ ▼ ändrar den. Planfräsning körs alltid först och utvändig kontur sist. Behövs samma fräs igen efter en annan fräs på samma form blir det ett nytt program, så att ordningen hålls.
+- **Kopiera** gör en till operation med samma inställningar. Högerklick i Jobb eller på formen kan kopiera en operation eller formens alla, och klistra in dem som tillägg eller ersättning. Dubblering och rutnät tar med alla operationer.
+- **Ändrade värden försvinner inte:** de sparas när du byter till en annan operation på samma form, och de står kvar när vyn ritas om.
+- **Rättat:** detaljfräsning vägrade när fräsarna låg nära varandra i storlek, till exempel 8 och 3 mm, med beskedet att fräsen inte ryms.
+- **Rättat:** ett klick som bara markerade en form i Design kunde räknas som en ändring, så att programmet frågade om att spara. Formen följer nu med först när pekaren dras några pixlar.
+- **Ny varning** när en 3D-finfräsning saknar grovfräsning före sig.
+
+**Tester:** 834.
+
+## 0.9.107 – Tre flikar: Design, CAM och Maskin
+
+- **CAM är en egen arbetsyta igen** (F2), mellan Design (F1) och Maskin (F3). Sedan 0.9.41 låg ritning och fräsning i samma vy, och Fräsning och Egenskaper delade på högerkolumnen.
+- **Design:** ritverktygen och Egenskaper. Ritytan visar bara ritningen, inga körbanor. 3D-vyn är som förut.
+- **CAM:** Fräsning i hela högerkolumnen och Jobb under ritytan, med körbanor och hållflikar på ritytan.
+  - Former kan markeras men inte ritas, flyttas, ändras i storlek, vridas eller tas bort. Menyerna Rita och Objekt är avstängda, och statusraden säger att formerna ändras i Design.
+  - Högerklick på en form ger menyn för CAM-inställningar: kopiera, klistra in och ta bort.
+  - Materialet flyttas bara i Design, även i 3D-vyn.
+- **Markeringen följer med** mellan Design och CAM.
+- **Kommandon leder rätt:** Beräkna körbanor, Kontrollera fastspänningar och Visa/dölj XY-konturer går till CAM när de väljs i Design. Nytt projekt och import av SVG/DXF går till Design när de väljs i CAM.
+- **Egna val:** *Visa → Visa fräsning* tar fram panelen även i Design, tills du byter arbetsyta.
 
 ## 0.9.106 – Egen matning, nedmatning och varvtal för den andra fräsen
 

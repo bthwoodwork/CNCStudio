@@ -355,22 +355,31 @@ public partial class MainWindow : Window
     /// </summary>
     private void SetWorkspace(Workspace ws)
     {
-        // Two workspaces: Design (drawing AND how each shape is cut) and Maskin.
-        // "CAM" is no longer a workspace of its own: it opens Design with Fräsning in front.
-        bool cam = ws == Workspace.Cam;
-        if (cam) ws = Workspace.Design;
+        // Design: draw and place the material. CAM: how each shape is cut, and the job. Maskin: run it.
+        // The selected shape is kept between Design and CAM.
         _workspace = ws;
+        if (ws == Workspace.Cam) { _polyPoints.Clear(); _tool = Tool.Select; }   // nothing is drawn in CAM
+        View3DPanel.CanMoveStock = ws == Workspace.Design;
+        if (ws != Workspace.Design) SetStockSelected(false);
         SetMachineView(ws == Workspace.Machine);
-        View3DPanel.CanMoveStock = ws != Workspace.Machine;
-        if (ws == Workspace.Machine) SetStockSelected(false);
         switch (ws)
         {
             case Workspace.Design:
                 SetPanelVisible("Machine", false); SetPanelVisible("Job", false); SetPanelVisible("Macros", false);
                 SetPanelVisible("Run", false); SetPanelVisible("MachineExtras", false);
-                SetPanelVisible("Tools", true); SetPanelVisible("Properties", true); SetPanelVisible("Cam", true); SetPanelVisible("CamJob", true);
-                if (cam && Anchorable("Cam") is { } c) c.IsActive = true;
-                StatusText.Text = "Design – rita, och välj till höger hur den markerade formen ska fräsas.";
+                SetPanelVisible("Tools", true); SetPanelVisible("Properties", true);
+                SetPanelVisible("Cam", false); SetPanelVisible("CamJob", false);
+                StatusText.Text = "Design – rita och placera materialet. Hur formerna fräses väljer du i CAM (F2).";
+                break;
+            case Workspace.Cam:
+                SetPanelVisible("Machine", false); SetPanelVisible("Job", false); SetPanelVisible("Macros", false);
+                SetPanelVisible("Run", false); SetPanelVisible("MachineExtras", false);
+                SetPanelVisible("Cam", true); SetPanelVisible("CamJob", true);
+                SetPanelVisible("Tools", false); SetPanelVisible("Properties", false);
+                if (Anchorable("Cam") is { } c) c.IsActive = true;
+                StatusText.Text = _selected is null
+                    ? "CAM – markera en form och välj till höger hur den ska fräsas. Formerna ritas och flyttas i Design (F1)."
+                    : "CAM – välj till höger hur den markerade formen ska fräsas, och klicka Spara CAM.";
                 break;
             case Workspace.Machine:
                 SetPanelVisible("Tools", false); SetPanelVisible("Cam", false); SetPanelVisible("CamJob", false);
@@ -387,9 +396,18 @@ public partial class MainWindow : Window
         MarkWorkspace();
     }
 
+    /// <summary>In CAM the drawing is only looked at and selected: true (with a hint) when a command would change it.</summary>
+    private bool DrawingLocked()
+    {
+        if (_workspace != Workspace.Cam) return false;
+        StatusText.Text = "Formerna ändras i Design – tryck F1.";
+        return true;
+    }
+
     private void MarkWorkspace()
     {
         if (DesignTab is null) return;
+        DrawMenu.IsEnabled = ObjectMenu.IsEnabled = _workspace != Workspace.Cam;
         // The properties panel shows what belongs to the workspace.
         bool machine = _workspace == Workspace.Machine;
         DesignSections.Visibility = machine ? Visibility.Collapsed : Visibility.Visible;
@@ -865,7 +883,7 @@ public partial class MainWindow : Window
         // Events can fire while the window is still being built (a checkbox's IsChecked in the XAML):
         // nothing is drawn until every part exists.
         if (!IsInitialized || SelectedLabel is null) return;
-        if (_stockSelected && (_selection.Count > 0 || !_document.HasMaterial || _machineView)) SetStockSelected(false);
+        if (_stockSelected && (_selection.Count > 0 || !_document.HasMaterial || _workspace != Workspace.Design)) SetStockSelected(false);
         // Toolpaths are not recalculated while a shape is being moved, resized or drawn;
         // the review runs again (from cache where possible) when the gesture ends.
         bool geometryGesture = _moving || _resizing || _drawing;
@@ -956,6 +974,7 @@ public partial class MainWindow : Window
                     (s.X, halfY, "W", Cursors.SizeWE)
                 };
                 var gripSize = 7 / _zoom;
+                if (_workspace == Workspace.Cam) grips = [];      // sizes are changed in Design
                 foreach (var grip in grips)
                 {
                     var handleElement = new Rectangle
@@ -976,7 +995,8 @@ public partial class MainWindow : Window
         // XY-only CAD/CAM preview. This is not G-code and does not imply valid tabs or safe moves.
         // Generating toolpaths on every MouseMove is prohibitively expensive.
         // Recalculate after MouseUp; transient drags show only their geometry.
-        if (_showContourPreview && !geometryGesture)
+        // Design shows only the drawing; the toolpaths belong to CAM (and Maskin, which draws its own).
+        if (_showContourPreview && !geometryGesture && _workspace == Workspace.Cam)
             DrawCamResults(DesignCanvas, 0, 0);
         if (!geometryGesture && _document.HasMaterial) DrawWorkZeroMarker(DesignCanvas, 0, 0);
         UpdateCamHealth();
@@ -1094,7 +1114,7 @@ public partial class MainWindow : Window
         bool click = bounds.Width <= 3 / _zoom && bounds.Height <= 3 / _zoom;
         bool onMaterial = _document.HasMaterial && _marqueeStart.X >= 0 && _marqueeStart.Y >= 0 &&
             _marqueeStart.X <= _document.MaterialWidth && _marqueeStart.Y <= _document.MaterialHeight;
-        SetStockSelected(click && onMaterial && _selection.Count == 0 && !_marqueeAdd);
+        SetStockSelected(click && onMaterial && _selection.Count == 0 && !_marqueeAdd && _workspace == Workspace.Design);
     }
 
     private void SelectAll_Click(object sender, RoutedEventArgs e)
@@ -1107,6 +1127,7 @@ public partial class MainWindow : Window
 
     private void Group_Click(object sender, RoutedEventArgs e)
     {
+        if (DrawingLocked()) return;
         if (_selection.Count < 2) { Error("Markera minst två objekt för att skapa en grupp."); return; }
         RememberChange();
         var id = Guid.NewGuid();
@@ -1116,6 +1137,7 @@ public partial class MainWindow : Window
 
     private void Ungroup_Click(object sender, RoutedEventArgs e)
     {
+        if (DrawingLocked()) return;
         var groups = _selection.Where(s => s.GroupId.HasValue).Select(s => s.GroupId).Distinct().ToHashSet();
         if (groups.Count == 0) { Error("Markera en grupp att dela upp."); return; }
         RememberChange();
@@ -1150,7 +1172,7 @@ public partial class MainWindow : Window
         if (_tool != Tool.Select && clicked is not null && handle is null && !ctrl)
         { _drawStartedOn = clicked; clicked = null; }
         if (e.ClickCount >= 2 && _tool == Tool.Select && handle is null && clicked?.Text is not null)
-        { EditText(clicked); e.Handled = true; return; }
+        { if (!DrawingLocked()) EditText(clicked); e.Handled = true; return; }
         if (_tool == Tool.Polyline && (clicked is null || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)))
         {
             var snapped = SnapPoint(p);
@@ -1194,8 +1216,8 @@ public partial class MainWindow : Window
                     SelectShape(clicked, true);
                 else if (!_selection.Contains(clicked) || handle is not null)
                     SelectShape(clicked, false);
-                _resizing = handle is not null && _selection.Count == 1 && clicked.GroupId is null;
-                _moving = _selected is not null && !_resizing && !additive && handle is null;
+                _resizing = handle is not null && _workspace != Workspace.Cam && _selection.Count == 1 && clicked.GroupId is null;
+                _moving = _selected is not null && !_resizing && !additive && handle is null && _workspace != Workspace.Cam;
                 _start = additive ? null : p;
                 _moveOrigins.Clear();
                 foreach (var shape in _selection) _moveOrigins[shape] = new Point(shape.X, shape.Y);
@@ -1246,9 +1268,19 @@ public partial class MainWindow : Window
             Render(); return;
         }
         if (_start is null || e.LeftButton != MouseButtonState.Pressed || _selected is null) return;
+        if (_workspace == Workspace.Cam)
+        {
+            // A drag on a shape in CAM: say why it stays where it is.
+            if ((e.GetPosition(DesignCanvas) - _start.Value).Length > 4 / _zoom) DrawingLocked();
+            return;
+        }
         var p = e.GetPosition(DesignCanvas);
         if ((_resizing || _moving) && !_gestureSaved)
-        { RememberChange(); _gestureSaved = true; }
+        {
+            // A click that only selects is not a change: the pointer must move a few pixels before the shape follows.
+            if ((p - _start.Value).Length < 3 / _zoom) return;
+            RememberChange(); _gestureSaved = true;
+        }
         if (_resizing && _activeHandle is not null)
         {
             var selected = _activeHandle.Shape;
@@ -1353,7 +1385,7 @@ public partial class MainWindow : Window
     private void EllipseTool_Click(object sender, RoutedEventArgs e) { _polyPoints.Clear(); _tool = Tool.Ellipse; UpdateToolButtonStates(); StatusText.Text = "Verktyg: ellips"; }
     private void Delete_Click(object sender, RoutedEventArgs e)
     {
-        if (_selection.Count == 0) return;
+        if (_selection.Count == 0 || DrawingLocked()) return;
         RememberChange();
         foreach (var shape in _selection)
         { _document.Shapes.Remove(shape); _document.CamOperations.RemoveAll(o => o.ShapeId == shape.Id); }
@@ -1361,7 +1393,7 @@ public partial class MainWindow : Window
     }
     private void Duplicate_Click(object sender, RoutedEventArgs e)
     {
-        if (_selection.Count == 0) return;
+        if (_selection.Count == 0 || DrawingLocked()) return;
         RememberChange();
         var duplicatedGroups = new Dictionary<Guid, Guid>();
         var duplicates = _document.Shapes.Where(s => _selection.Contains(s))
@@ -1377,8 +1409,8 @@ public partial class MainWindow : Window
         var originals = _document.Shapes.Where(x => _selection.Contains(x)).ToList();
         for (int i = 0; i < Math.Min(originals.Count, duplicates.Count); i++)
         {
-            var op = _document.CamOperations.FirstOrDefault(o => o.ShapeId == originals[i].Id);
-            if (op != null) _document.CamOperations.Add(op.CopyFor(duplicates[i].Id));
+            foreach (var op in _document.CamOperations.Where(o => o.ShapeId == originals[i].Id).ToList())
+                _document.CamOperations.Add(op.CopyFor(duplicates[i].Id));
         }
         _selection.Clear(); foreach (var item in duplicates) _selection.Add(item);
         _selected = duplicates.FirstOrDefault();
@@ -1457,6 +1489,7 @@ public partial class MainWindow : Window
     {
         var dialog = new OpenFileDialog { Filter = "Vektorfiler|*.svg;*.dxf|SVG|*.svg|ASCII DXF|*.dxf", Title = "Importera vektorgeometri" };
         if (dialog.ShowDialog(this) != true) return;
+        if (_workspace == Workspace.Cam) SetWorkspace(Workspace.Design);      // the imported shapes are placed there
         try
         {
             var result = VectorFileImporter.Read(dialog.FileName);
@@ -1489,7 +1522,7 @@ public partial class MainWindow : Window
     }
 
     private void New_Click(object sender, RoutedEventArgs e)
-    { if (!ConfirmDiscardChanges("börjar ett nytt projekt")) return; _polyPoints.Clear(); _undo.Clear(); _redo.Clear(); _document = NewDocument(); _camPlanner.Clear(); View3DPanel?.ResetView(); _selected = null; _selection.Clear(); _selectionOrder.Clear(); _path = null; SyncMetadata(); Render(); FitToMaterial(); HideStartScreen(); MarkSaved(); StatusText.Text = "Nytt projekt."; }
+    { if (!ConfirmDiscardChanges("börjar ett nytt projekt")) return; _polyPoints.Clear(); _undo.Clear(); _redo.Clear(); _document = NewDocument(); _camPlanner.Clear(); View3DPanel?.ResetView(); _selected = null; _selection.Clear(); _selectionOrder.Clear(); _path = null; SyncMetadata(); Render(); FitToMaterial(); HideStartScreen(); MarkSaved(); if (_workspace == Workspace.Cam) SetWorkspace(Workspace.Design); StatusText.Text = "Nytt projekt."; }
     private void SyncMetadata()
     { NameBox.Text = _document.Name;
       bool has = _document.HasMaterial;
@@ -1553,32 +1586,33 @@ public partial class MainWindow : Window
             CamSelectionLabel.Text = _selected is null ? "Markera en form på ritytan för att välja hur den ska fräsas. Alla operationer finns i panelen Jobb under ritytan."
                 : _selection.Count > 1 ? $"Markerat: {_selection.Count} objekt – inställningarna gäller {CamPlanner.Label(_document, _selected)}"
                 : $"Markerat: {CamPlanner.Label(_document, _selected)} · {_selected.Width:0.###} × {_selected.Height:0.###} mm";
-            var operation = _selected is null ? null : _document.CamOperations.FirstOrDefault(o => o.ShapeId == _selected.Id);
-            FillCamFields(operation);
+            if (_draftOperation is not null && _draftOperation.ShapeId != _selected?.Id) _draftOperation = null;
+            var operation = ActiveOperation();
+            // Values being typed stay through a redraw: the fields are read again when another operation is shown.
+            if (!_camDirty || _shownOperation != (_selected?.Id, operation?.Id))
+            {
+                FillCamFields(operation);
+                _camDirty = false;
+                _shownOperation = (_selected?.Id, operation?.Id);
+            }
+            RefreshOperationList();
             UpdateCamPanels();
         }
         finally { _loadingCam = false; }
         UpdateCamSummary();
-        ShowCamPart(scroll: false);
     }
     /// <summary>The Fräsning fields from an operation (null = the defaults for the selected shape).</summary>
     private void FillCamFields(CamOperation? operation)
     {
-            CamKind.SelectedIndex = operation is null ? (_selected?.Model is not null ? (int)CamOperationKind.Carve3D : 0) : (int)operation.Kind;
+            CamKind.SelectedIndex = operation is null ? (_selected?.Model is not null ? (int)CamOperationKind.Carve3DRough : 0) : (int)operation.Kind;
             CamDiameter.Text = F(operation?.ToolDiameter ?? 3.175);
             CamVAngle.Text = F(operation?.ToolAngleDeg ?? new CamOperation().ToolAngleDeg);
             CamInlayStart.Text = F(operation?.Kind == CamOperationKind.VCarvePlug ? operation.InlayStartDepthMm : 3);
-            CamSecondEnabled.IsChecked = operation?.SecondToolEnabled == true;
-            CamSecondDiameter.Text = F(operation?.SecondToolDiameter ?? 3.175);
-            CamSecondPass.Text = F(operation?.SecondDepthPerPass ?? 2);
             CamRoughAllowance.Text = F(operation?.RoughAllowanceMm ?? Carve3DToolpaths.DefaultRoughAllowanceMm);
-            CamSecondStepover.Text = F(Math.Round(operation is null ? CNCStudio.Core.CamSecondPass.DefaultFinishStepoverMm(3.175) : CNCStudio.Core.CamSecondPass.FinishStepoverMm(operation), 3));
-            _secondSpeedsSet = operation?.SecondToolEnabled == true;
-            if (_secondSpeedsSet) SetSpeeds(CamSecondFeed, CamSecondPlunge, CamSecondRpm, operation!.SecondFeedRate, operation.SecondPlungeRate, operation.SecondSpindleRpm);
-            SelectSecondTool(operation?.SecondToolName);
+            CamFinishStepover.Text = F(Math.Round(operation?.Kind == CamOperationKind.Carve3DFinish ? operation.ToolDiameter * operation.StepoverPercent / 100
+                : CamSecondPass.DefaultFinishStepoverMm(operation?.ToolDiameter ?? 3.175), 4));
             CamInlayClearance.Text = F(operation?.Kind == CamOperationKind.VCarvePlug ? operation.InlayClearanceMm : 0.05);
             CamDepth.Text = F(operation?.Kind == CamOperationKind.Chamfer ? operation.ChamferWidthMm : operation?.TotalDepth ?? _selected?.Model?.DepthMm ?? 6);
-            FillChamferFields(operation);
             CamOnionSkin.IsChecked = operation?.OnionSkinMm > 0;
             CamOnionSkinMm.Text = F(operation?.OnionSkinMm > 0 ? operation.OnionSkinMm : 0.3);
             CamPass.Text = F(operation?.DepthPerPass ?? 2);
@@ -1605,7 +1639,7 @@ public partial class MainWindow : Window
 
     private void CamInput_Changed(object sender, RoutedEventArgs e)
     {
-        if (!_loadingCam) SeedExtraToolSpeeds();
+        if (!_loadingCam && IsInitialized) _camDirty = true;
         UpdateCamPanels();
         if (!_loadingCam) UpdateCamSummary();
     }
@@ -1619,55 +1653,45 @@ public partial class MainWindow : Window
         bool pocket = CamKind.SelectedIndex == (int)CamOperationKind.Pocket;
         bool drill = CamKind.SelectedIndex == (int)CamOperationKind.Drill;
         bool face = CamKind.SelectedIndex == (int)CamOperationKind.Face;
-        bool carve3d = CamKind.SelectedIndex == (int)CamOperationKind.Carve3D;
+        bool rough = CamKind.SelectedIndex == (int)CamOperationKind.Carve3DRough, finish = CamKind.SelectedIndex == (int)CamOperationKind.Carve3DFinish;
+        bool carve3d = rough || finish || CamKind.SelectedIndex == (int)CamOperationKind.Carve3D;
+        bool clear = CamKind.SelectedIndex == (int)CamOperationKind.VCarveClear, rest = clear || CamKind.SelectedIndex == (int)CamOperationKind.PocketRest;
         bool plug = CamKind.SelectedIndex == (int)CamOperationKind.VCarvePlug;
         bool chamfer = CamKind.SelectedIndex == (int)CamOperationKind.Chamfer;
         bool vcarve = CamKind.SelectedIndex == (int)CamOperationKind.VCarve || plug;
         if (VCarveAnglePanel is not null) VCarveAnglePanel.Visibility = vcarve || chamfer ? Visibility.Visible : Visibility.Collapsed;
         if (CamDepthLabel is not null) CamDepthLabel.Text = chamfer ? "Fasbredd (mm)" : "Totalt djup (mm)";
-        bool contourOrPocket = CamKind.SelectedIndex is (int)CamOperationKind.Outside or (int)CamOperationKind.Inside or (int)CamOperationKind.Pocket;
-        if (ChamferPanel is not null && CamChamferEnabled is not null && ChamferFields is not null)
-        {
-            ChamferPanel.Visibility = contourOrPocket ? Visibility.Visible : Visibility.Collapsed;
-            ChamferFields.Visibility = CamChamferEnabled.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        }
         if (InlayPlugPanel is not null) InlayPlugPanel.Visibility = plug ? Visibility.Visible : Visibility.Collapsed;
-        if (SecondToolPanel is not null && CamSecondEnabled is not null && SecondToolFields is not null && CamSecondHint is not null)
+        // The depth follows from something else: the 3D model, or the V-carving whose bottoms are cleared.
+        if (CamDepth is not null)
         {
-            SecondToolPanel.Visibility = pocket || vcarve || carve3d ? Visibility.Visible : Visibility.Collapsed;
-            CamSecondEnabled.Content = pocket ? "Detaljer och hörn med en mindre fräs efteråt" : carve3d ? "Finfräs med en andra fräs efteråt (t.ex. kulfräs)" : "Rensa breda bottnar med en rak fräs först";
-            SecondToolFields.Visibility = CamSecondEnabled.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-            // 3D finishing is one pass over the surface: its rows' spacing matters, not a depth per pass.
-            if (CamSecondPassPanel is not null && CamSecondStepoverPanel is not null)
-            {
-                CamSecondPassPanel.Visibility = carve3d ? Visibility.Collapsed : Visibility.Visible;
-                CamSecondStepoverPanel.Visibility = carve3d ? Visibility.Visible : Visibility.Collapsed;
-                if (CamRoughAllowancePanel is not null) CamRoughAllowancePanel.Visibility = carve3d ? Visibility.Visible : Visibility.Collapsed;
-            }
-            CamSecondHint.Text = carve3d
-                ? $"Den första fräsen grovfräser nivå för nivå och sparar lite material på ytan (standard {Carve3DToolpaths.DefaultRoughAllowanceMm:0.#} mm); den andra (helst kulfräs) finfräser hela ytan i tätare rader. Två program, ett per fräs."
-                : pocket
-                ? "Den stora fräsen tar fickan; den mindre tar bara det den stora inte når – hörn och smala partier. Två program, ett per fräs."
-                : "Den raka fräsen tar de breda plana bottnarna; V-fräsen bara kanterna. Mycket snabbare än att rensa med V-fräsen. Två program, ett per fräs.";
+            CamDepth.IsEnabled = FixedDepth((CamOperationKind)Math.Max(0, CamKind.SelectedIndex)) is null;
+            if (FixedDepth((CamOperationKind)Math.Max(0, CamKind.SelectedIndex)) is double fixedDepth && CamDepth.Text != F(fixedDepth)) CamDepth.Text = F(fixedDepth);
         }
-        // With two tools the speeds at the bottom are the main tool's: say so, the other tool has its own fields above.
-        if (CamSpeedsFor is not null)
+        if (CamPassPanel is not null) CamPassPanel.Visibility = finish ? Visibility.Collapsed : Visibility.Visible;   // one pass over the surface
+        if (CamFinishStepoverPanel is not null) CamFinishStepoverPanel.Visibility = finish ? Visibility.Visible : Visibility.Collapsed;
+        if (CamRoughAllowancePanel is not null) CamRoughAllowancePanel.Visibility = rough ? Visibility.Visible : Visibility.Collapsed;
+        if (CamKindHint is not null)
         {
-            bool twoTools = (pocket || vcarve || carve3d) && CamSecondEnabled?.IsChecked == true || contourOrPocket && CamChamferEnabled?.IsChecked == true;
-            CamSpeedsFor.Visibility = twoTools ? Visibility.Visible : Visibility.Collapsed;
-            CamSpeedsFor.Text = $"Gäller fräsen överst: {SelectedTool?.Name ?? $"Ø {CamDiameter?.Text} mm"}. Den andra fräsen har egna värden ovanför.";
+            CamKindHint.Text = rough ? "Grovfräser nivå för nivå och sparar lite material på ytan. Lägg till en 3D-finfräsning efter."
+                : finish ? "Följer hela ytan i ett svep, helst med kulfräs. Ska ha en 3D-grovfräsning före sig i listan."
+                : clear ? "Rensar de breda plana bottnarna på V-carvingens djup. V-fräsen tar då bara kanterna."
+                : rest ? "Tar bara det fickans större fräs inte nådde: hörn och smala partier. Fickfräsningen ska ligga före i listan."
+                : "";
+            CamKindHint.Visibility = CamKindHint.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
-        PocketSettingsPanel.Visibility = pocket || face || carve3d ? Visibility.Visible : Visibility.Collapsed;
+        PocketSettingsPanel.Visibility = pocket || rest || face || carve3d && !finish ? Visibility.Visible : Visibility.Collapsed;
         if (FaceSettingsPanel is not null) FaceSettingsPanel.Visibility = face ? Visibility.Visible : Visibility.Collapsed;
         if (CamRasterAnglePanel is not null) CamRasterAnglePanel.Visibility = carve3d ? Visibility.Visible : Visibility.Collapsed;
         if (CamStepoverLabel is not null) CamStepoverLabel.Text = face ? "Stegning mellan raderna (% av fräsdiametern)" : "Stegning (% av fräsdiametern)";
-        CamTabs.Visibility = pocket || drill || face || vcarve || carve3d || chamfer ? Visibility.Collapsed : Visibility.Visible;
+        bool contour = CamKind.SelectedIndex is (int)CamOperationKind.Outside or (int)CamOperationKind.Inside;
+        CamTabs.Visibility = !contour ? Visibility.Collapsed : Visibility.Visible;
         bool onion = CamOnionSkin?.IsChecked == true;
         if (OnionSkinPanel is not null) OnionSkinPanel.Visibility = CamTabs.Visibility;
         if (CamOnionSkinMm is not null) CamOnionSkinMm.IsEnabled = onion;
         CamTabs.IsEnabled = !onion;
-        CamDogbones.Visibility = drill || face || vcarve || carve3d || chamfer ? Visibility.Collapsed : Visibility.Visible;
-        TabSettingsPanel.Visibility = !pocket && !drill && !face && !vcarve && !carve3d && !chamfer && !onion && CamTabs.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        CamDogbones.Visibility = !contour && !pocket ? Visibility.Collapsed : Visibility.Visible;
+        TabSettingsPanel.Visibility = contour && !onion && CamTabs.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         // Drilling plunges straight down, facing plunges beside the material: ramping does not apply.
         if (PlungeModePanel is not null) PlungeModePanel.Visibility = drill || face ? Visibility.Collapsed : Visibility.Visible;
         // A round shape larger than the tool is drilled with a spiral: the depth is then per turn.
@@ -1677,6 +1701,16 @@ public partial class MainWindow : Window
         if (RampAnglePanel is not null && CamPlungeMode is not null)
             RampAnglePanel.Visibility = RampFeedPanel.Visibility = CamPlungeMode.SelectedIndex == (int)PlungeMode.Ramp ? Visibility.Visible : Visibility.Hidden;
     }
+    /// <summary>The depth when it is not the user's to set: a 3D model's own, or the V-carving's whose bottoms are cleared.</summary>
+    private double? FixedDepth(CamOperationKind kind) => _selected is null ? null : kind switch
+    {
+        CamOperationKind.Carve3D or CamOperationKind.Carve3DRough or CamOperationKind.Carve3DFinish => _selected.Model?.DepthMm,
+        CamOperationKind.VCarveClear => _document.CamOperations.FirstOrDefault(o => o.ShapeId == _selected.Id && o.Kind is CamOperationKind.VCarve or CamOperationKind.VCarvePlug) is { } v
+            ? VCarveToolpaths.MaxDepth(v) : null,
+        _ => null
+    };
+
+    /// <summary>The operation in the fields (with the shown operation's identity), or null when a value is missing.</summary>
     private CamOperation? ReadCam()
     {
         if (_selected is null || CamKind is null || CamDiameter is null || CamDepth is null || CamPass is null)
@@ -1689,25 +1723,17 @@ public partial class MainWindow : Window
         bool vcarve = kind is CamOperationKind.VCarve or CamOperationKind.VCarvePlug;
         bool chamfer = kind == CamOperationKind.Chamfer;
         double inlayStart = 0, inlayClearance = 0;
-        bool second = (kind is CamOperationKind.Pocket or CamOperationKind.Carve3D || vcarve) && CamSecondEnabled?.IsChecked == true;
-        if (kind == CamOperationKind.Carve3D && _selected.Model is { } model) depth = model.DepthMm;   // the model's depth decides
-        double secondDia = 3.175, secondPass = 2;
-        double? secondStepover = null;
+        bool rough = kind == CamOperationKind.Carve3DRough, finish = kind == CamOperationKind.Carve3DFinish;
+        bool carve3d = rough || finish || kind == CamOperationKind.Carve3D;
+        var active = ActiveOperation();
+        if (FixedDepth(kind) is double fixedDepth) depth = fixedDepth;
+        if (finish) step = depth;                                            // one pass over the surface
         double roughAllowance = Carve3DToolpaths.DefaultRoughAllowanceMm;
-        if (second && kind == CamOperationKind.Carve3D)
-        {
-            // Finishing: one pass over the whole surface, so its depth per pass is the model's depth; the rows' spacing is set in mm.
-            if (CamSecondDiameter is null || CamSecondStepover is null || !Parse(CamSecondDiameter, out secondDia) || !Parse(CamSecondStepover, out var stepMm)) return null;
-            secondPass = depth;
-            secondStepover = stepMm;
-            if (CamRoughAllowance is null || !Parse(CamRoughAllowance, out roughAllowance)) return null;
-        }
-        else if (second && (CamSecondDiameter is null || CamSecondPass is null || !Parse(CamSecondDiameter, out secondDia) || !Parse(CamSecondPass, out secondPass)))
-            return null;
+        if (rough && (CamRoughAllowance is null || !Parse(CamRoughAllowance, out roughAllowance))) return null;
         if (kind == CamOperationKind.VCarvePlug &&
             (CamInlayStart is null || CamInlayClearance is null || !Parse(CamInlayStart, out inlayStart) || !Parse(CamInlayClearance, out inlayClearance)))
             return null;
-        bool useTabs = !pocket && !face && !vcarve && !chamfer && kind is not (CamOperationKind.Drill or CamOperationKind.Carve3D) && CamTabs.IsChecked == true; // tabs never apply to pockets, holes, facing, V-carving or 3D carving
+        bool useTabs = kind is CamOperationKind.Outside or CamOperationKind.Inside && CamTabs.IsChecked == true; // tabs only hold a part that is cut out
         double vAngle = new CamOperation().ToolAngleDeg;
         if (CamVAngle is not null && !Parse(CamVAngle, out vAngle))
         {
@@ -1718,11 +1744,17 @@ public partial class MainWindow : Window
         double stepover = defaults.StepoverPercent;
         if (CamStepover is not null && !Parse(CamStepover, out stepover))
         {
-            if (pocket || face) return null;
+            if (pocket || face || rough || kind is CamOperationKind.Carve3D or CamOperationKind.PocketRest or CamOperationKind.VCarveClear) return null;
             stepover = defaults.StepoverPercent;
         }
+        if (finish)
+        {
+            // Set in mm between the rows; kept as a share of the diameter like every other stepover.
+            if (CamFinishStepover is null || !Parse(CamFinishStepover, out var rows) || diameter <= 0) return null;
+            stepover = rows / diameter * 100;
+        }
         double rasterAngle = 0;
-        if (kind == CamOperationKind.Carve3D && (CamRasterAngle is null || !Parse(CamRasterAngle, out rasterAngle))) return null;
+        if (carve3d && (CamRasterAngle is null || !Parse(CamRasterAngle, out rasterAngle))) return null;
         int tabCount = defaults.TabCount; double tabWidth = defaults.TabWidth, tabHeight = defaults.TabHeight;
         if (CamTabCount is not null && CamTabWidth is not null && CamTabHeight is not null)
         {
@@ -1736,10 +1768,6 @@ public partial class MainWindow : Window
         }
         if (CamFeed is null || CamPlunge is null || CamRpm is null ||
             !Parse(CamFeed, out var feed) || !Parse(CamPlunge, out var plunge) || !Parse(CamRpm, out var rpm))
-            return null;
-        double secondFeed = feed, secondPlunge = plunge, secondRpm = rpm;
-        if (second && (CamSecondFeed is null || CamSecondPlunge is null || CamSecondRpm is null ||
-                       !Parse(CamSecondFeed, out secondFeed) || !Parse(CamSecondPlunge, out secondPlunge) || !Parse(CamSecondRpm, out secondRpm)))
             return null;
         var plungeMode = CamPlungeMode is not null && CamPlungeMode.SelectedIndex == (int)PlungeMode.Ramp ? PlungeMode.Ramp : PlungeMode.Vertical;
         double rampAngle = defaults.RampAngleDeg;
@@ -1757,25 +1785,24 @@ public partial class MainWindow : Window
         // The tool keeps its name and kind only while its diameter is unchanged; otherwise it is a custom cutter.
         var tool = SelectedTool;
         bool fromLibrary = tool is not null && Math.Abs(tool.Diameter - diameter) < 1e-9;
+        // A tool that is not in this computer's library stays what it was while its diameter is unchanged.
+        var kept = !fromLibrary && active is not null && active != _draftOperation && Math.Abs(active.ToolDiameter - diameter) < 1e-9 &&
+                   (active.ToolName is null || _tools.Tools.All(t => t.Name != active.ToolName)) ? active : null;
         // Fasning: the depth field is the chamfer's width; the depth follows from the bit's angle.
         double chamferWidth = chamfer ? depth : defaults.ChamferWidthMm;
         if (chamfer) depth = Math.Round(ChamferToolpaths.Depth(chamferWidth, vAngle), 4);
-        var result = new CamOperation { ShapeId = _selected.Id,
+        var result = new CamOperation { Id = active?.Id ?? Guid.NewGuid(), ShapeId = _selected.Id,
             Kind = kind, ToolDiameter = diameter, ChamferWidthMm = chamferWidth,
             TotalDepth = depth, DepthPerPass = step, UseTabs = useTabs,
             TabCount = tabCount, TabWidth = tabWidth, TabHeight = tabHeight,
             FeedRate = feed, PlungeRate = plunge, SpindleRpm = rpm, StepoverPercent = stepover, RasterAngleDeg = rasterAngle,
-            ToolName = fromLibrary ? tool!.Name : null,
+            ToolName = fromLibrary ? tool!.Name : kept?.ToolName,
             // V-carving always uses a V-bit (also a custom one typed in by diameter and angle).
-            ToolKind = vcarve || chamfer ? ToolKind.VBit : fromLibrary ? tool!.Kind : ToolKind.FlatEndMill,
+            ToolKind = vcarve || chamfer ? ToolKind.VBit : fromLibrary ? tool!.Kind : kept is { ToolKind: not ToolKind.VBit } ? kept.ToolKind : ToolKind.FlatEndMill,
             // A tapered ball nose takes its angle from the library (the angle field is the V-bit's).
-            ToolAngleDeg = fromLibrary && tool!.Kind == ToolKind.TaperedBallNose ? tool.AngleDeg : vAngle,
+            ToolAngleDeg = fromLibrary && tool!.Kind == ToolKind.TaperedBallNose ? tool.AngleDeg : kept is { ToolKind: ToolKind.TaperedBallNose } ? kept.ToolAngleDeg : vAngle,
             InlayStartDepthMm = inlayStart, InlayClearanceMm = inlayClearance,
-            SecondToolEnabled = second, SecondToolDiameter = secondDia, SecondDepthPerPass = secondPass, SecondStepoverMm = secondStepover, RoughAllowanceMm = roughAllowance,
-            SecondToolKind = SecondTool is { Kind: not ToolKind.VBit } stk && Math.Abs(stk.Diameter - secondDia) < 1e-9 ? stk.Kind : ToolKind.FlatEndMill,
-            SecondToolAngleDeg = SecondTool is { Kind: ToolKind.TaperedBallNose } sta && Math.Abs(sta.Diameter - secondDia) < 1e-9 ? sta.AngleDeg : defaults.SecondToolAngleDeg,
-            SecondToolName = second && SecondTool is { } st && Math.Abs(st.Diameter - secondDia) < 1e-9 ? st.Name : null,
-            SecondFeedRate = secondFeed, SecondPlungeRate = secondPlunge, SecondSpindleRpm = secondRpm,
+            RoughAllowanceMm = roughAllowance,
             Plunge = plungeMode, RampAngleDeg = rampAngle, RampFeedPercent = rampFeed,
             FaceOverhangMm = CamFaceOverhang is not null && Parse(CamFaceOverhang, out var overhang) ? overhang : defaults.FaceOverhangMm,
             FaceAlongY = CamFaceDirection?.SelectedIndex == 1,
@@ -1784,14 +1811,14 @@ public partial class MainWindow : Window
             Direction = (MillingDirection)Math.Max(0, CamDirectionPicker?.SelectedIndex ?? 0) };
         // Hand-placed tabs belong to the shape's cut: keep them when the settings are saved again.
         if (kind is CamOperationKind.Outside or CamOperationKind.Inside &&
-            _document.CamOperations.FirstOrDefault(o => o.ShapeId == _selected.Id) is { ManualTabs: { Count: > 0 } tabs } existing && existing.Kind == kind)
+            active is { ManualTabs: { Count: > 0 } tabs } && active.Kind == kind)
             result.ManualTabs = tabs.Select(t => new TabPoint(t.X, t.Y)).ToList();
         if (kind is CamOperationKind.Outside or CamOperationKind.Inside && CamOnionSkin?.IsChecked == true)
         {
             if (!Parse(CamOnionSkinMm, out var skin)) return null;
             result.OnionSkinMm = skin;
         }
-        return ReadChamfer(result) ? result : null;
+        return result;
     }
     /// <summary>"Ø 6 mm rak", "Ø 3 mm kulfräs", "konisk kulfräs R0.8 11°".</summary>
     private static string ToolText(ToolKind kind, double diameter, double angle) => kind switch
@@ -1810,19 +1837,25 @@ public partial class MainWindow : Window
         string kind = op.Kind switch
         {
             CamOperationKind.Outside => "Utvändig kontur", CamOperationKind.Inside => "Invändig kontur",
-            CamOperationKind.Drill => "Borrning", CamOperationKind.Face => "Planfräsning", CamOperationKind.VCarve => "V-carving", CamOperationKind.VCarvePlug => "Inlay-hane", _ => "Ficka"
+            CamOperationKind.Drill => "Borrning", CamOperationKind.Face => "Planfräsning", CamOperationKind.VCarve => "V-carving", CamOperationKind.VCarvePlug => "Inlay-hane",
+            CamOperationKind.PocketRest => "Fickans detaljer", CamOperationKind.VCarveClear => "V-carvingens bottnar", _ => "Ficka"
         };
         if (error is null && op.Kind == CamOperationKind.Chamfer)
         {
             CamSummary.Text = $"Fasning · {F(op.ChamferWidthMm)} mm bred med {F(op.ToolAngleDeg)}° V-fräs Ø {F(op.ToolDiameter)} mm · spetsen längs kanten, {F(Math.Round(op.TotalDepth, 2))} mm djupt";
             return;
         }
-        if (error is null && op.Kind == CamOperationKind.Carve3D)
+        if (error is null && op.Kind == CamOperationKind.Carve3DFinish && _selected?.Model is not null)
+        {
+            CamSummary.Text = $"3D-finfräsning · {ToolText(op.ToolKind, op.ToolDiameter, op.ToolAngleDeg)} · följer ytan ned till {F(op.TotalDepth)} mm · rader med {F(Math.Round(op.ToolDiameter * op.StepoverPercent / 100, 3))} mm stegning";
+            return;
+        }
+        if (error is null && op.Kind is CamOperationKind.Carve3D or CamOperationKind.Carve3DRough or CamOperationKind.Carve3DFinish)
         {
             CamSummary.Text = _selected?.Model is null ? "3D-fräsning kräver en 3D-modell – importera en med Rita → 3D-modell från STL…."
-                : $"3D-fräsning · {ToolText(op.ToolKind, op.ToolDiameter, op.ToolAngleDeg)} · {F(op.TotalDepth)} mm djup i {Math.Ceiling(op.TotalDepth / op.DepthPerPass - 1e-9):0} nivåer · " +
+                : $"{(op.Kind == CamOperationKind.Carve3DRough ? "3D-grovfräsning" : "3D-fräsning")} · {ToolText(op.ToolKind, op.ToolDiameter, op.ToolAngleDeg)} · {F(op.TotalDepth)} mm djup i {Math.Ceiling(op.TotalDepth / op.DepthPerPass - 1e-9):0} nivåer · " +
                   $"rader med {F(op.ToolDiameter * op.StepoverPercent / 100)} mm stegning" +
-                  (op.SecondToolEnabled ? $" · + finfräsning {ToolText(op.SecondToolKind, op.SecondToolDiameter, op.SecondToolAngleDeg)}" : "");
+                  (op.Kind == CamOperationKind.Carve3DRough ? $" · sparar {F(op.RoughAllowanceMm)} mm till finfräsningen" : "");
             return;
         }
         if (error is null && op.Kind == CamOperationKind.VCarvePlug)
@@ -1836,7 +1869,8 @@ public partial class MainWindow : Window
             double max = VCarveToolpaths.MaxDepth(op);
             CamSummary.Text = $"V-carving · {F(op.ToolAngleDeg)}° V-fräs Ø {F(op.ToolDiameter)} mm · djupet följer formens bredd, högst {F(Math.Round(max, 2))} mm" +
                 (max < op.TotalDepth - 1e-9 ? " (fräsens full bredd)" : "") +
-                $" · bredare partier får plan botten · {F(op.DepthPerPass)} mm per pass" + SecondSuffix(op);
+                $" · bredare partier får plan botten · {F(op.DepthPerPass)} mm per pass" +
+                (_document.CamOperations.Any(o => o.ShapeId == op.ShapeId && o.Kind == CamOperationKind.VCarveClear) ? " · bottnarna rensas av en egen operation" : "");
             return;
         }
         if (error is null && op.Kind == CamOperationKind.Face)
@@ -1865,40 +1899,33 @@ public partial class MainWindow : Window
         }
         CamSummary.Text = error ?? $"{kind} · Ø {F(op.ToolDiameter)} mm · {F(op.TotalDepth)} mm djup · " +
             $"{Math.Ceiling(op.TotalDepth / op.DepthPerPass):0} pass · " +
-            (op.Kind == CamOperationKind.Pocket
+            (op.Kind is CamOperationKind.Pocket or CamOperationKind.PocketRest or CamOperationKind.VCarveClear
                 ? $"stegning {F(op.StepoverPercent)} % ({F(op.ToolDiameter * op.StepoverPercent / 100)} mm)"
                 : op.OnionSkinMm > 0 ? $"Tunt sista lager {F(op.OnionSkinMm)} mm (inga flikar)"
                 : "Hållflikar: " + (!op.UseTabs ? "Nej"
                     : op.TotalDepth >= _document.MaterialThickness - 1e-6
                         ? (op.ManualTabs is { Count: > 0 } m ? $"{m.Count} st placerade för hand" : $"{op.TabCount} st") + $", {F(op.TabWidth)} × {F(op.TabHeight)} mm"
-                        : "används först vid genomskärning")) + (error is null ? SecondSuffix(op) : "") +
-            (error is null && op.Dogbones ? " · dogbones i innerhörnen" : "") + (error is null ? ChamferSuffix(op) : "");
+                        : "används först vid genomskärning")) +
+            (error is null && op.Dogbones ? " · dogbones i innerhörnen" : "");
     }
-    private string SecondSuffix(CamOperation op) => !op.SecondToolEnabled ? "" : op.Kind == CamOperationKind.Pocket
-        ? $" · + detaljfräs Ø {F(op.SecondToolDiameter)} mm efteråt (hörn och smala partier)"
-        : $" · + rak fräs Ø {F(op.SecondToolDiameter)} mm först (breda bottnar)";
     private void SaveCam_Click(object sender, RoutedEventArgs e)
     {
-        var op = ReadCam();
-        if (op is null) { Error("Markera ett objekt och ange giltiga CAM-värden."); return; }
-        var err = CamValidation.GetError(op, _document.MaterialThickness);
-        if (err != null) { Error(err); return; }
-        var target = _document.Shapes.FirstOrDefault(sh => sh.Id == op.ShapeId);
-        if (target?.Kind == ShapeKind.VectorPath && target.Contours.Any(c => !c.Closed))
-        { Error("Öppna polylinjer kan inte få area-baserade CAM-operationer. Stäng konturen först."); return; }
-        RememberChange();
-        _document.CamOperations.RemoveAll(x => x.ShapeId == op.ShapeId);
-        _document.CamOperations.Add(op);
+        if (CamProblem(out var op) is string problem) { Error(problem); return; }
+        bool added = _document.CamOperations.All(o => o.Id != op!.Id);
+        StoreOperation(op!);
         _showContourPreview = true;
         if (ContourVisibilityCheck is not null) ContourVisibilityCheck.IsChecked = true;
         // A newly saved operation is always computed at once, even for heavy shapes.
-        _camReport = _camPlanner.Review(_document, computeShapes: new[] { op.ShapeId });
+        _camReport = _camPlanner.Review(_document, computeShapes: new[] { op!.ShapeId });
         Render();
-        StatusText.Text = "CAM sparad. Grön streckad XY-bana visas direkt (ej körbar G-code).";
+        StatusText.Text = $"{CamTree.KindLabel(op.Kind)} {(added ? "tillagd" : "sparad")}. Grön streckad XY-bana visas direkt (ej körbar G-code).";
     }
     private void ToggleContourPreview_Click(object sender, RoutedEventArgs e)
     {
-        _showContourPreview = !_showContourPreview;
+        // Design never shows them: from there the command goes to CAM with the toolpaths on.
+        bool fromDesign = _workspace == Workspace.Design;
+        if (fromDesign) SetWorkspace(Workspace.Cam);
+        _showContourPreview = fromDesign || !_showContourPreview;
         if (ContourVisibilityCheck is not null) ContourVisibilityCheck.IsChecked = _showContourPreview;
         Render();
         StatusText.Text = _showContourPreview ? "XY-verktygsbanor synliga (ej körbar G-code)." : "XY-verktygsbanor dolda.";
@@ -1914,11 +1941,11 @@ public partial class MainWindow : Window
     private void RemoveCam_Click(object sender, RoutedEventArgs e)
     {
         if (_selected is null) return;
-        RememberChange();
-        _document.CamOperations.RemoveAll(o => o.ShapeId == _selected.Id);
-        RefreshCamSelection();
-        StatusText.Text = "CAM-inställningar borttagna från objektet.";
+        if (ActiveOperation() is not { } op) return;
+        if (op != _draftOperation) { RemoveOperation(op.Id); return; }
+        _draftOperation = null; _camDirty = false; _shownOperation = default;
         Render();
+        StatusText.Text = "Den nya operationen är borttagen.";
     }
 
 }

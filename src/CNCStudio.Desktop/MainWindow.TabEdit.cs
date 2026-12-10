@@ -14,18 +14,18 @@ namespace CNCStudio.Desktop;
 /// </summary>
 public partial class MainWindow
 {
-    /// <summary>A tab in the drawing: which shape's operation and which of its tabs.</summary>
-    private sealed record TabHandle(Guid ShapeId, int Index);
+    /// <summary>A tab in the drawing: which operation and which of its tabs.</summary>
+    private sealed record TabHandle(Guid OperationId, int Index);
 
     private TabHandle? _tabDrag;
     private Ellipse? _tabGhost;
     private Point _tabDropAt;
 
-    private (CamOperation Op, CamOperationResult Result, DesignShape Shape)? TabTarget(Guid shapeId)
+    private (CamOperation Op, CamOperationResult Result, DesignShape Shape)? TabTarget(Guid operationId)
     {
-        var op = _document.CamOperations.FirstOrDefault(o => o.ShapeId == shapeId);
-        var result = _camReport.Operations.FirstOrDefault(r => r.Operation.ShapeId == shapeId && r.Operation.Parent is null);
-        var shape = _document.Shapes.FirstOrDefault(s => s.Id == shapeId);
+        var op = _document.CamOperations.FirstOrDefault(o => o.Id == operationId);
+        var result = _camReport.ForOperation(operationId);
+        var shape = op is null ? null : _document.Shapes.FirstOrDefault(s => s.Id == op.ShapeId);
         return op is null || result?.Preview is null || shape is null ? null : (op, result, shape);
     }
 
@@ -48,7 +48,7 @@ public partial class MainWindow
     private bool MoveTabDrag(Point p)
     {
         if (_tabDrag is not { } h || _tabGhost is null) return false;
-        if (TabTarget(h.ShapeId) is not { } t) return true;
+        if (TabTarget(h.OperationId) is not { } t) return true;
         var paths = PathsOf(t.Result.Preview!);
         var (pi, s, _) = CNCStudio.Core.CamTabs.Nearest(paths, p.X, p.Y);
         if (pi < 0) return true;
@@ -65,7 +65,7 @@ public partial class MainWindow
         _tabDrag = null;
         if (_tabGhost is not null) { DesignCanvas.Children.Remove(_tabGhost); _tabGhost = null; }
         DesignCanvas.ReleaseMouseCapture();
-        if (TabTarget(h.ShapeId) is not { } t) return true;
+        if (TabTarget(h.OperationId) is not { } t) return true;
         var points = CNCStudio.Core.CamTabs.Centres(t.Result.Preview!, t.Result.TabSpans, t.Shape);
         if (h.Index < 0 || h.Index >= points.Count) return true;
         points[h.Index] = new TabPoint(Math.Round(_tabDropAt.X - t.Shape.X, 3), Math.Round(_tabDropAt.Y - t.Shape.Y, 3));
@@ -79,16 +79,16 @@ public partial class MainWindow
         op.ManualTabs = points;
         _camReport = _camPlanner.Review(_document, computeShapes: new[] { op.ShapeId });
         Render();
-        var placed = _camReport.Operations.FirstOrDefault(r => r.Operation.ShapeId == op.ShapeId && r.Operation.Parent is null)?.TabSpans.Count ?? 0;
+        var placed = _camReport.ForOperation(op.Id)?.TabSpans.Count ?? 0;
         StatusText.Text = message + (points is { Count: > 0 } && placed < points.Count ? $" {points.Count - placed} flik(ar) fick inte plats (för nära en annan)." : "");
     }
 
     /// <summary>Right-click: on a tab – remove it or spread the tabs evenly; on a cut path with tabs – add one there.</summary>
     private bool TabContextMenu(object? tag, Point p)
     {
-        if (_machineView || _tool != Tool.Select) return false;
+        if (_workspace != Workspace.Cam || !_showContourPreview) return false;      // the toolpaths and tabs are shown in CAM
         var menu = new ContextMenu();
-        if (tag is TabHandle h && TabTarget(h.ShapeId) is { } t)
+        if (tag is TabHandle h && TabTarget(h.OperationId) is { } t)
         {
             var remove = new MenuItem { Header = "Ta bort fliken" };
             remove.Click += (_, _) =>
@@ -112,7 +112,7 @@ public partial class MainWindow
                 var (pi, _, d) = CNCStudio.Core.CamTabs.Nearest(PathsOf(r.Preview!), p.X, p.Y);
                 if (pi >= 0 && d < best) { best = d; hit = r; }
             }
-            if (hit is null || TabTarget(hit.Operation.ShapeId) is not { } t2) return false;
+            if (hit is null || TabTarget(hit.Operation.Id) is not { } t2) return false;
             var add = new MenuItem { Header = "Lägg till flik här" };
             add.Click += (_, _) =>
             {

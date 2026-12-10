@@ -9,9 +9,9 @@ namespace CNCStudio.Core;
 /// tip always at the height where its flat or round end just touches the surface (no gouging). Material outside the
 /// shape counts as untouched, so the tool never cuts outside it (its edge gets the tool's radius).
 /// <list type="bullet">
-/// <item>Roughing (a 3D operation with a second tool): level by level, depth per pass deep, leaving
+/// <item>Roughing (Carve3DRough): level by level, depth per pass deep, leaving
 /// <see cref="CamOperation.RoughAllowanceMm"/> on the surface (default <see cref="DefaultRoughAllowanceMm"/>); only where there is material left on that level (lifting between).</item>
-/// <item>Finishing (the second tool, usually a ball nose, or the only tool): one zig-zag over the whole model following
+/// <item>Finishing (Carve3DFinish, usually a ball nose, or the only tool): one zig-zag over the whole model following
 /// the surface, small stepover – only where the model goes below the material's top (surfaces level with it are not cut).</item>
 /// </list>
 /// Paths have a Z per point (<see cref="ContourPreview.PathZ"/>).
@@ -30,7 +30,8 @@ public static class Carve3DToolpaths
         double r = op.ToolDiameter / 2;
         bool ball = op.ToolKind is ToolKind.BallNose or ToolKind.TaperedBallNose;
         bool finish = op.Kind == CamOperationKind.Carve3DFinish || (op.Kind == CamOperationKind.Carve3D && !op.SecondToolEnabled);
-        double allowance = op.Kind == CamOperationKind.Carve3D && op.SecondToolEnabled ? Math.Max(0, op.RoughAllowanceMm) : 0;
+        bool rough = op.Kind == CamOperationKind.Carve3DRough || (op.Kind == CamOperationKind.Carve3D && op.SecondToolEnabled);
+        double allowance = rough ? Math.Max(0, op.RoughAllowanceMm) : 0;
         double step = Math.Max(op.ToolDiameter * op.StepoverPercent / 100, 0.05);
         double sample = Math.Max(map.Cell, 0.1);
 
@@ -258,7 +259,7 @@ public static class Carve3DToolpaths
             }
         }
         if (paths.Count == 0) throw new ArgumentException("Inget att fräsa – modellen är platt eller djupet 0.");
-        string warn = op.Kind == CamOperationKind.Carve3D && op.SecondToolEnabled
+        string warn = rough
             ? $"Grovfräsning lämnar {allowance:0.##} mm till finfräsningen."
             : finish && !ball ? "Rak fräs för finfräsning ger trappsteg i sluttningar – en kulfräs ger jämnare yta." : "";
         return new ContourPreview(paths[0], levels, warn) { Centerlines = paths, PathZ = zs, Is3D = true, LinkStockTop = links };

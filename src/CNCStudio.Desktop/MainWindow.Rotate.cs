@@ -12,6 +12,7 @@ public partial class MainWindow
 
     private void RotateSelection(bool clockwise)
     {
+        if (DrawingLocked()) return;
         var shapes = SelectedShapes();
         if (ShapeRotation.Problem(shapes) is string problem) { Error(problem); return; }
         RememberChange();
@@ -29,6 +30,14 @@ public partial class MainWindow
     {
         if (source is not DesignShape shape || _tool != Tool.Select) return false;
         if (!_selection.Contains(shape)) { SelectShape(shape, false); Render(); }
+        if (_workspace == Workspace.Cam)
+        {
+            // In CAM the shape's menu is about how it is cut: copy, paste or remove the settings.
+            var camMenu = OperationMenu(shape);
+            camMenu.PlacementTarget = DesignCanvas;
+            camMenu.IsOpen = true;
+            return true;
+        }
         var menu = new ContextMenu { PlacementTarget = DesignCanvas };
         MenuItem Item(string header, string? gesture, Action click)
         {

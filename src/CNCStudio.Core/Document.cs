@@ -43,10 +43,11 @@ public sealed class DesignShape
 /// <para>Face: the shape's whole area cut flat in rows, running out past the edges (planfräsning).</para>
 /// <para>VCarve: a V-bit carves the shape with walls along the outline, deeper where it is wider (V-carving).</para>
 /// <para>VCarvePlug: the male part of a V-carve inlay – the V-bit carves around the shape, so it stands as a plug.</para>
-/// <para>PocketRest and VCarveClear are never stored: they are the second tool's pass, made from a Pocket or V-carving
-/// that has a second tool (see <see cref="CamSecondPass"/>).</para>
-/// <para>Carve3D: a 3D model (STL) carved by raster passes; Carve3DFinish is its second tool's finishing pass.</para>
-public enum CamOperationKind { Outside, Inside, Pocket, Drill, Face, VCarve, VCarvePlug, PocketRest, VCarveClear, Carve3D, Carve3DFinish, Chamfer }
+/// <para>PocketRest: only what the shape's earlier, larger pocket cutter could not reach. VCarveClear: the wide flat bottoms
+/// of the shape's V-carving, with a straight cutter. Both build on another operation of the same shape (see <see cref="CamSecondPass"/>).</para>
+/// <para>Carve3D: a 3D model (STL) carved by raster passes with one tool; Carve3DRough leaves an allowance on the surface
+/// for Carve3DFinish, which follows it in one pass.</para>
+public enum CamOperationKind { Outside, Inside, Pocket, Drill, Face, VCarve, VCarvePlug, PocketRest, VCarveClear, Carve3D, Carve3DRough, Carve3DFinish, Chamfer }
 
 public enum PlungeMode { Vertical, Ramp }
 
@@ -64,6 +65,8 @@ public enum WorkZero { FrontLeft, Center }
 
 public sealed class CamOperation
 {
+    /// <summary>The operation's own identity: a shape can have any number of operations, each with its own tool and settings.</summary>
+    public Guid Id { get; set; } = Guid.NewGuid();
     /// <summary>Name of the tool from the library (for the file header and the user); informational.</summary>
     public string? ToolName { get; set; }
     public ToolKind ToolKind { get; set; } = ToolKind.FlatEndMill;
@@ -163,16 +166,24 @@ public sealed class CamOperation
     /// <summary>3D carving: the rows' direction in degrees from X (0 = along X, 45 = diagonal, 90 = along Y), for roughing and finishing alike.</summary>
     public double RasterAngleDeg { get; set; }
 
-    /// <summary>The second tool's pass only: the operation it was made from (never saved).</summary>
+    /// <summary>Set while toolpaths are made: the operation this one builds on (the larger pocket cutter, the V-carving). Never saved.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public CamOperation? Parent { get; set; }
 
-    /// <summary>A copy with every setting, for another shape (used when duplicating).</summary>
+    /// <summary>A new operation with every setting of this one, for a shape (used when duplicating).</summary>
     public CamOperation CopyFor(Guid shapeId)
+    {
+        var copy = Clone();
+        copy.Id = Guid.NewGuid();
+        copy.ShapeId = shapeId;
+        return copy;
+    }
+
+    /// <summary>The same operation (same <see cref="Id"/>) as an object of its own.</summary>
+    public CamOperation Clone()
     {
         var copy = (CamOperation)MemberwiseClone();
         copy.ManualTabs = ManualTabs?.Select(t => new TabPoint(t.X, t.Y)).ToList();
-        copy.ShapeId = shapeId;
         return copy;
     }
 }
@@ -233,11 +244,22 @@ public static class CamValidation
         if (operation.SecondToolEnabled && operation.Kind == CamOperationKind.Carve3D &&
             (!double.IsFinite(operation.RoughAllowanceMm) || operation.RoughAllowanceMm < 0 || operation.RoughAllowanceMm > 5))
             return "Det grovfräsningen sparar till finfräsningen måste vara 0–5 mm.";
-        if (operation.ToolKind == ToolKind.TaperedBallNose && operation.Kind is not (CamOperationKind.Carve3D or CamOperationKind.Carve3DFinish))
+        if (operation.Kind == CamOperationKind.Carve3DRough &&
+            (!double.IsFinite(operation.RoughAllowanceMm) || operation.RoughAllowanceMm < 0 || operation.RoughAllowanceMm > 5))
+            return "Det grovfräsningen sparar till finfräsningen måste vara 0–5 mm.";
+        if (operation.ToolKind == ToolKind.TaperedBallNose && operation.Kind is not (CamOperationKind.Carve3D or CamOperationKind.Carve3DRough or CamOperationKind.Carve3DFinish))
             return "En konisk kulfräs används för 3D-fräsning – välj 3D-fräsning som bearbetning.";
-        if (operation.Kind is CamOperationKind.Carve3D or CamOperationKind.Carve3DFinish && operation.UseTabs)
+        if (operation.Kind is CamOperationKind.PocketRest or CamOperationKind.VCarveClear && operation.UseTabs)
+            return "Hållflikar används inte för fickfräsning.";
+        if (operation.Kind is CamOperationKind.PocketRest or CamOperationKind.VCarveClear && operation.ToolKind == ToolKind.VBit)
+            return "Välj en rak fräs – en V-fräs kan inte rensa en plan botten.";
+        if (operation.Kind is CamOperationKind.Carve3D or CamOperationKind.Carve3DRough or CamOperationKind.Carve3DFinish && operation.UseTabs)
             return "Hållflikar används inte för 3D-fräsning.";
-        if (operation.Kind is CamOperationKind.Carve3D or CamOperationKind.Carve3DFinish &&
+        // Finishing is set in mm: a fine tool may step as little as 0.02 mm.
+        if (operation.Kind == CamOperationKind.Carve3DFinish &&
+            (!double.IsFinite(operation.StepoverPercent) || operation.StepoverPercent * operation.ToolDiameter / 100 < 0.02 - 1e-9 || operation.StepoverPercent > 90 + 1e-9))
+            return $"Finfräsningens stegning måste vara minst 0,02 mm och högst 90 % av fräsdiametern ({operation.ToolDiameter * 0.9:0.###} mm).";
+        if (operation.Kind is CamOperationKind.Carve3D or CamOperationKind.Carve3DRough &&
             (!double.IsFinite(operation.StepoverPercent) || operation.StepoverPercent < 2 || operation.StepoverPercent > 90))
             return "Stegningen för 3D-fräsning måste vara 2–90 % av fräsdiametern.";
         if (operation.SecondToolEnabled && operation.Kind is CamOperationKind.Pocket or CamOperationKind.VCarve or CamOperationKind.VCarvePlug or CamOperationKind.Carve3D)
@@ -271,7 +293,7 @@ public static class CamValidation
         if (operation.Kind == CamOperationKind.Face &&
             (!double.IsFinite(operation.FaceOverhangMm) || operation.FaceOverhangMm < 0 || operation.FaceOverhangMm > 50))
             return "Utgången utanför kanten måste vara 0–50 mm.";
-        if (operation.Kind == CamOperationKind.Pocket &&
+        if (operation.Kind is CamOperationKind.Pocket or CamOperationKind.PocketRest or CamOperationKind.VCarveClear &&
             (!double.IsFinite(operation.StepoverPercent) || operation.StepoverPercent < 5 || operation.StepoverPercent > 90))
             return "Stegningen för fickfräsning måste vara 5–90 % av fräsdiametern.";
         if (!double.IsFinite(operation.FeedRate) || operation.FeedRate < 1 || operation.FeedRate > 20000)
@@ -639,9 +661,13 @@ public static class DocumentStorage
             sh.Kind == ShapeKind.VectorPath && sh.Contours.Any(c => !c.Closed))))
             throw new InvalidDataException("Öppna vektorkonturer kan inte ha CAM-operationer.");
         if (document.CamOperations.Any(o => document.Shapes.All(shape => shape.Id != o.ShapeId) ||
-                CamValidation.GetError(o, document.MaterialThickness) is not null) ||
-            document.CamOperations.GroupBy(o => o.ShapeId).Any(group => group.Count() > 1))
+                CamValidation.GetError(o, document.MaterialThickness) is not null))
             throw new InvalidDataException("Projektet innehåller ogiltiga CAM-inställningar.");
+        // Older projects: a second tool or a chamfer was a setting inside an operation – now operations of their own.
+        document.CamOperations = document.CamOperations.SelectMany(CamSecondPass.Split).ToList();
+        var ids = new HashSet<Guid>();
+        foreach (var o in document.CamOperations)
+            if (o.Id == Guid.Empty || !ids.Add(o.Id)) ids.Add(o.Id = Guid.NewGuid());
         return document;
     }
 }

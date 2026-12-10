@@ -60,8 +60,8 @@ public static class RunTimeEstimator
 
         // Spindle starts/changes: GRBL-controlled ones wait the spin-up time; manual ones are pauses.
         // One program per tool (no tool changer): each program starts the spindle, and changes speed within it.
-        int changes = report.Operations.Where(o => o.Analyzed).GroupBy(o => GCode.GCodeGenerator.ToolKey(o.Operation))
-            .Sum(g => g.Select(o => o.Operation.SpindleRpm).Distinct().Count());
+        int changes = GCode.GCodeGenerator.Programs(report)
+            .Sum(p => p.Select(i => report.Operations[i]).Where(o => o.Analyzed).Select(o => o.Operation.SpindleRpm).Distinct().Count());
         bool manual = m.Spindle == SpindleControl.Manual;
         double dwell = manual ? 0 : changes * doc.Motion.SpindleSpinUpSeconds / 60.0;
         return new RunTimeEstimate(cutting, rapid, dwell, perOp, assumed, manual ? changes : 0);

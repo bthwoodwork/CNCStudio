@@ -12,7 +12,7 @@ public enum CamTreeStatus { Ok, Info, Warning, Critical, Stale, NoPath }
 public sealed record CamTreeOperation(int OperationIndex, CamOperation Operation, DesignShape Shape, string ShapeLabel,
     string KindLabel, string Detail, CamTreeStatus Status, IReadOnlyList<CamFinding> Findings, double CuttingMinutes);
 
-/// <summary>One program: every operation with the same tool, in run order (no tool changer).</summary>
+/// <summary>One program: operations with the same tool, in run order (no tool changer).</summary>
 public sealed record CamTreeProgram(int Number, string ToolLabel, IReadOnlyList<CamTreeOperation> Operations)
 {
     public double CuttingMinutes => Operations.Sum(o => o.CuttingMinutes);
@@ -28,7 +28,7 @@ public sealed record CamTree(IReadOnlyList<CamTreeProgram> Programs, IReadOnlyLi
     public static string KindLabel(CamOperationKind kind) => kind switch
     {
         CamOperationKind.Outside => "Kontur ut", CamOperationKind.Inside => "Kontur in",
-        CamOperationKind.Pocket => "Ficka", CamOperationKind.Drill => "Borrning", CamOperationKind.Face => "Planfräsning", CamOperationKind.VCarve => "V-carving", CamOperationKind.VCarvePlug => "Inlay-hane", CamOperationKind.PocketRest => "Ficka – detaljer", CamOperationKind.VCarveClear => "V-carving – bottnar", CamOperationKind.Carve3D => "3D-fräsning", CamOperationKind.Carve3DFinish => "3D – finfräsning", CamOperationKind.Chamfer => "Fasning", _ => kind.ToString()
+        CamOperationKind.Pocket => "Ficka", CamOperationKind.Drill => "Borrning", CamOperationKind.Face => "Planfräsning", CamOperationKind.VCarve => "V-carving", CamOperationKind.VCarvePlug => "Inlay-hane", CamOperationKind.PocketRest => "Ficka – detaljer", CamOperationKind.VCarveClear => "V-carving – bottnar", CamOperationKind.Carve3D => "3D-fräsning", CamOperationKind.Carve3DRough => "3D – grovfräsning", CamOperationKind.Carve3DFinish => "3D – finfräsning", CamOperationKind.Chamfer => "Fasning", _ => kind.ToString()
     };
 
     public static CamTree Build(CncDocument doc, CamReport report)
@@ -36,17 +36,7 @@ public sealed record CamTree(IReadOnlyList<CamTreeProgram> Programs, IReadOnlyLi
         var minutes = report.Operations.Count == 0
             ? new Dictionary<int, double>()
             : RunTimeEstimator.Estimate(doc, report).MinutesPerOperation;
-        var order = report.Motion.OperationOrder.ToList();
-        int Rank(int i)
-        {
-            int k = order.IndexOf(i);
-            if (k >= 0) return k;
-            // Not planned (error or stale): same rule as the planner – outside contours last, else document order.
-            var kind = report.Operations[i].Operation.Kind;
-            return 100_000 + (kind == CamOperationKind.Face ? -50_000 : kind == CamOperationKind.Outside ? 50_000 : 0) + i;
-        }
-
-        var items = new List<(CamTreeOperation Item, (string, double, ToolKind) Tool, int Rank)>();
+        var items = new Dictionary<int, CamTreeOperation>();
         for (int i = 0; i < report.Operations.Count; i++)
         {
             var r = report.Operations[i];
@@ -57,14 +47,12 @@ public sealed record CamTree(IReadOnlyList<CamTreeProgram> Programs, IReadOnlyLi
                 : !r.Analyzed ? CamTreeStatus.NoPath
                 : r.Findings.Any(f => f.Severity == CamSeverity.Warning) ? CamTreeStatus.Warning
                 : CamTreeStatus.Ok;
-            var item = new CamTreeOperation(i, op, shape, CamPlanner.Label(doc, shape), KindLabel(op.Kind), Detail(op, doc),
+            items[i] = new CamTreeOperation(i, op, shape, CamPlanner.Label(doc, shape), KindLabel(op.Kind), Detail(op, doc),
                 status, r.Findings, minutes.GetValueOrDefault(i));
-            items.Add((item, GCodeGenerator.ToolKey(op), Rank(i)));
         }
-        var programs = items.GroupBy(x => x.Tool)
-            .OrderBy(g => g.Min(x => x.Rank))
-            .Select((g, n) => new CamTreeProgram(n + 1, GCodeGenerator.ToolLabel(g.First().Item.Operation),
-                g.OrderBy(x => x.Rank).Select(x => x.Item).ToList()))
+        var programs = GCodeGenerator.Programs(report)
+            .Select(p => p.Where(items.ContainsKey).Select(i => items[i]).ToList()).Where(p => p.Count > 0)
+            .Select((p, n) => new CamTreeProgram(n + 1, GCodeGenerator.ToolLabel(p[0].Operation), p))
             .ToList();
         var withCam = report.Operations.Select(o => o.Operation.ShapeId).ToHashSet();
         var unassigned = doc.Shapes.Where(s => !withCam.Contains(s.Id)).Select(s => (s, CamPlanner.Label(doc, s))).ToList();

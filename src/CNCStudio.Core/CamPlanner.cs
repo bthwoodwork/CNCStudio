@@ -50,6 +50,9 @@ public sealed record CamReport(IReadOnlyList<CamOperationResult> Operations)
     public int InfoCount => AllFindings.Count(f => f.Severity == CamSeverity.Info);
     public int NotAnalyzedCount => Operations.Count(o => !o.Analyzed);
     public int StaleCount => Operations.Count(o => o.Stale);
+    /// <summary>The result of one operation (by its <see cref="CamOperation.Id"/>).</summary>
+    public CamOperationResult? ForOperation(Guid operationId) => Operations.FirstOrDefault(o => o.Operation.Id == operationId);
+    /// <summary>The shape's first result; a shape can have several operations.</summary>
     public CamOperationResult? For(Guid shapeId) => Operations.FirstOrDefault(o => o.Operation.ShapeId == shapeId);
 }
 
@@ -184,7 +187,7 @@ public sealed class CamPlanner
         var placement = MachineSetupValidation.PlacementProblem(document);
         foreach (var op in CamSecondPass.Expand(document.CamOperations))
         {
-            live.Add(CacheKey(op));
+            live.Add(op.Id);
             var shape = document.Shapes.FirstOrDefault(s => s.Id == op.ShapeId);
             if (shape is null)
             {
@@ -216,6 +219,11 @@ public sealed class CamPlanner
                 continue;
             }
             findings.AddRange(CamOperationChecks.Analyze(op, shape, document.MaterialThickness));
+            // A finishing pass goes straight to the surface: without roughing before it the tool meets the full depth at once.
+            if (op.Kind == CamOperationKind.Carve3DFinish && op.Parent is null && !results.Any(r => r.Operation.ShapeId == op.ShapeId &&
+                    r.Operation.Kind is CamOperationKind.Carve3D or CamOperationKind.Carve3DRough))
+                findings.Add(new CamFinding(CamSeverity.Warning, "FinishWithoutRoughing",
+                    $"Finfräsningen går hela vägen ned till ytan i ett svep (upp till {op.TotalDepth:0.##} mm djupt). Lägg en 3D-grovfräsning före den på samma form.", shape.Id));
             bool mayCompute = computeAll || IsCheap(shape) || (computeShapes?.Contains(shape.Id) ?? false);
             var entry = GetOrGenerate(shape, op, document.MaterialThickness, mayCompute);
             if (entry is null)
@@ -254,7 +262,7 @@ public sealed class CamPlanner
     private CacheEntry? GetOrGenerate(DesignShape shape, CamOperation op, double thickness, bool mayCompute)
     {
         var key = Fingerprint(shape, op, thickness);
-        bool known = _cache.TryGetValue(CacheKey(op), out var hit);
+        bool known = _cache.TryGetValue(op.Id, out var hit);
         if (known && hit!.Key == key)
         {
             if (hit.X == shape.X && hit.Y == shape.Y) return hit;
@@ -262,7 +270,7 @@ public sealed class CamPlanner
             // instead of recomputing it. Cheap even for very large imported shapes.
             var moved = hit with { X = shape.X, Y = shape.Y,
                 Preview = hit.Preview is null ? null : Translate(hit.Preview, shape.X - hit.X, shape.Y - hit.Y) };
-            _cache[CacheKey(op)] = moved;
+            _cache[op.Id] = moved;
             return moved;
         }
         // A path that has never been computed (e.g. a just-opened project) is computed once.
@@ -271,7 +279,7 @@ public sealed class CamPlanner
         GenerationCount++;
         try { entry = new CacheEntry(key, shape.X, shape.Y, OnionSkin.Apply(Dogbones.Apply(CamDirection.Apply(_generator(shape, op, thickness), shape, op), shape, op), op, thickness), null); }
         catch (Exception ex) { entry = new CacheEntry(key, shape.X, shape.Y, null, ex.Message); } // fail closed
-        _cache[CacheKey(op)] = entry;
+        _cache[op.Id] = entry;
         return entry;
     }
 
@@ -285,12 +293,12 @@ public sealed class CamPlanner
         var others = geometryKeys.Where(k => k.Key != shape.Id).OrderBy(k => k.Key).ToList();
         var key = Fingerprint(shape, op, doc.MaterialThickness) + "@" + R(shape.X) + "," + R(shape.Y) + "#" +
                   string.Join(";", others.Select(k => k.Key + "=" + k.Value + ":" + doc.Shapes.FindIndex(s => s.Id == k.Key)));
-        if (_partCache.TryGetValue(CacheKey(op), out var hit) && hit.Key == key) return hit.Findings;
+        if (_partCache.TryGetValue(op.Id, out var hit) && hit.Key == key) return hit.Findings;
         var parts = others
             .Select(k => doc.Shapes.First(s => s.Id == k.Key))
             .Select(s => (s, Label(doc, s)));
         var findings = CamGeometryChecks.PartClearance(shape, op, preview, parts);
-        _partCache[CacheKey(op)] = (key, findings);
+        _partCache[op.Id] = (key, findings);
         return findings;
     }
 
@@ -408,13 +416,4 @@ public sealed class CamPlanner
     }
 
     private static string R(double v) => v.ToString("R", CultureInfo.InvariantCulture);
-
-    /// <summary>The cache slot of an operation: its shape, or – for a second tool's pass – a slot of its own beside it.</summary>
-    private static Guid CacheKey(CamOperation op)
-    {
-        if (op.Parent is null) return op.ShapeId;
-        var b = op.ShapeId.ToByteArray();
-        b[15] ^= (byte)(0x5A + (int)op.Kind);
-        return new Guid(b);
-    }
 }

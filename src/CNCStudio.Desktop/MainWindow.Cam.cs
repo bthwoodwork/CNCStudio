@@ -17,7 +17,7 @@ namespace CNCStudio.Desktop;
 public partial class MainWindow
 {
     /// <summary>Single source for the version shown in dialogs. Keep in sync with Title in MainWindow.xaml.</summary>
-    private const string AppTitle = "CNC Studio 0.9.106";
+    private const string AppTitle = "CNC Studio 0.9.108";
 
     private readonly CamPlanner _camPlanner = new(VectorContourPreview.Generate);
     private CamReport _camReport = CamReport.Empty;
@@ -160,7 +160,7 @@ public partial class MainWindow
                     foreach (var centerline in preview.Centerlines)
                         DrawDirectionArrows(canvas, centerline, offsetX, offsetY);
                 DrawTabs(canvas, preview, result.TabSpans, result.Operation.ToolDiameter, offsetX, offsetY,
-                    canvas == DesignCanvas && result.Operation.Parent is null ? result.Operation.ShapeId : null);
+                    canvas == DesignCanvas ? result.Operation.Id : null);
                 // Warnings first so critical marks are drawn on top.
                 AddConflictMarks(canvas, preview, result.Findings.Where(f => f.Severity == CamSeverity.Warning), offsetX, offsetY);
                 AddConflictMarks(canvas, preview, result.Findings.Where(f => f.Severity == CamSeverity.Critical), offsetX, offsetY);
@@ -332,7 +332,7 @@ public partial class MainWindow
                 .GroupBy(f => (f.Severity, f.Code, f.FixtureId))
                 .OrderBy(g => g.Key.Severity)
                 .Select(g => (Severity: g.Key.Severity,
-                              Text: $"{ShapeLabel(o.Shape, o.Operation.ShapeId)}: {g.First().Message}" +
+                              Text: $"{OperationLabel(o)}: {g.First().Message}" +
                                     (g.Count() > 1 && g.First().HasSegment ? $" ({g.Count()} delsträckor)" : ""))))
             .ToList();
         // Program-wide findings (Z limit, moves over fixtures): problems first, info last.
@@ -374,6 +374,10 @@ public partial class MainWindow
         _ => new SolidColorBrush(Color.FromRgb(130, 190, 255))
     };
 
+    /// <summary>The object a finding is about, and which of its operations when it has several.</summary>
+    private string OperationLabel(CamOperationResult o) => ShapeLabel(o.Shape, o.Operation.ShapeId) +
+        (_camReport.Operations.Count(x => x.Operation.ShapeId == o.Operation.ShapeId) > 1 ? $" ({CamTree.KindLabel(o.Operation.Kind)}, {OperationTool(o.Operation)})" : "");
+
     private string ShapeLabel(DesignShape? shape, Guid id)
     {
         if (shape is null) return $"Okänt objekt {id.ToString()[..4]}";
@@ -385,6 +389,7 @@ public partial class MainWindow
     {
         if (_document.CamOperations.Count == 0)
         { Error("Det finns inga sparade CAM-operationer. Spara CAM för ett objekt först."); return; }
+        if (_workspace == Workspace.Design) SetWorkspace(Workspace.Cam);      // where the toolpaths are shown
         int staleBefore = _camReport.StaleCount;
         Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
         try { _camReport = _camPlanner.Review(_document, computeAll: true); }
@@ -401,6 +406,7 @@ public partial class MainWindow
     {
         if (MachineSetupValidation.ValidateProfile(_document.Machine) is string setupError)
         { Error(setupError); return; }
+        if (_workspace == Workspace.Design) SetWorkspace(Workspace.Cam);      // where the conflicts are marked
         Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
         try { _camReport = _camPlanner.Review(_document, computeAll: true); }
         finally { Mouse.OverrideCursor = null; }
@@ -408,7 +414,7 @@ public partial class MainWindow
         var lines = new List<string>();
         foreach (var o in r.Operations)
             foreach (var g in o.Findings.GroupBy(f => (f.Severity, f.Code, f.FixtureId)).OrderBy(g => g.Key.Severity))
-                lines.Add($"{SeverityName(g.Key.Severity)} – {ShapeLabel(o.Shape, o.Operation.ShapeId)}: {g.First().Message}" +
+                lines.Add($"{SeverityName(g.Key.Severity)} – {OperationLabel(o)}: {g.First().Message}" +
                           (g.First().HasSegment ? $" ({g.Count()} delsträckor)" : ""));
         foreach (var f in r.GlobalFindings.OrderBy(f => f.Severity))
             lines.Add($"{SeverityName(f.Severity)} – Förflyttningar: {f.Message}");

@@ -285,6 +285,7 @@ public partial class MainWindow
     {
         if (sender is FrameworkElement element && element.Tag is string id)
         {
+            if (id == "Tools" && _workspace == Workspace.Cam) SetWorkspace(Workspace.Design);      // drawing is done there
             SetPanelVisible(id, true);
             if (Anchorable(id) is { } a) a.IsActive = true;
         }

@@ -27,7 +27,8 @@ public static class PartExport
     /// <summary>The parts among <paramref name="shapes"/>: every shape that is not a hole, pocket or engraving, with the holes on it cut out.</summary>
     public static IReadOnlyList<Part> Parts(CncDocument doc, CamReport report, IReadOnlyCollection<DesignShape> shapes, Options o)
     {
-        CamOperation? Op(DesignShape s) => doc.CamOperations.FirstOrDefault(c => c.ShapeId == s.Id);
+        // A shape can have several operations; the last cut of its outline is the one that leaves the edge.
+        CamOperation? Cut(DesignShape s, CamOperationKind kind) => doc.CamOperations.LastOrDefault(c => c.ShapeId == s.Id && c.Kind == kind);
         double baseY = doc.HasMaterial ? doc.MaterialHeight : shapes.Max(s => s.Y + s.Height);
         PathsD Up(IEnumerable<IReadOnlyList<CamPoint>> loops) =>
             new(loops.Select(l => new PathD(l.Select(p => new PointD(p.X, baseY - p.Y)))));
@@ -37,7 +38,7 @@ public static class PartExport
         // so the part keeps a radius in its inner corners and the hole in its corners, unless a dogbone goes in.
         PathsD? Milled(DesignShape s, CamOperation op, bool hole)
         {
-            var paths = report.For(s.Id)?.Preview is { } p ? (p.Centerlines.Count > 0 ? p.Centerlines : new[] { p.Centerline }) : null;
+            var paths = report.ForOperation(op.Id)?.Preview is { } p ? (p.Centerlines.Count > 0 ? p.Centerlines : new[] { p.Centerline }) : null;
             if (paths is null || paths.All(x => x.Count < 3)) return null;
             var centre = Up(paths.Where(x => x.Count >= 3));
             var inside = Clipper.Union(centre, new PathsD(), FillRule.EvenOdd, Decimals);
@@ -47,18 +48,18 @@ public static class PartExport
 
         var holes = new PathsD();
         foreach (var s in shapes)
-            if (Op(s) is { Kind: CamOperationKind.Inside } op && op.TotalDepth >= doc.MaterialThickness - 1e-6)
+            if (Cut(s, CamOperationKind.Inside) is { } op && op.TotalDepth >= doc.MaterialThickness - 1e-6)
                 holes.AddRange(o.AsMilled && Milled(s, op, hole: true) is { } m ? m : Region(s));
 
         var parts = new List<Part>();
         int n = 0;
         foreach (var s in shapes)
         {
-            var op = Op(s);
-            if (op is not null && op.Kind is not (CamOperationKind.Outside or CamOperationKind.Face)) continue;
+            var op = Cut(s, CamOperationKind.Outside);
+            if (op is null && Cut(s, CamOperationKind.Face) is null && doc.CamOperations.Any(c => c.ShapeId == s.Id)) continue;
             if (s.Model is not null) continue;
             var region = Region(s);
-            if (o.AsMilled && op is { Kind: CamOperationKind.Outside } && Milled(s, op, hole: false) is { } m) region = m;
+            if (o.AsMilled && op is not null && Milled(s, op, hole: false) is { } m) region = m;
             if (holes.Count > 0) region = Clipper.Difference(region, holes, FillRule.NonZero, Decimals);
             // No points in the middle of a straight edge: the top and bottom would not meet the walls there.
             region = new PathsD(region.Select(p => Clipper.TrimCollinear(p, Decimals)).Where(p => p.Count >= 3 && Math.Abs(Clipper.Area(p)) > 0.01));

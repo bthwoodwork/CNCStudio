@@ -74,7 +74,7 @@ public static class MotionPlanner
         // Pockets and inside contours never free the part, so they go before outside contours.
         // Facing first (it flattens the top everything else is measured from), outside contours last.
         var order = analyzed
-            .OrderBy(x => x.Result.Operation.Kind == CamOperationKind.Face ? -1 : x.Result.Operation.Kind == CamOperationKind.Outside ? 1 : 0)
+            .OrderBy(x => CamSecondPass.RunClass(x.Result.Operation.Kind))
             .ThenBy(x => x.Index).ToList();
         CamPoint? at = null; double z = startHeight;
 

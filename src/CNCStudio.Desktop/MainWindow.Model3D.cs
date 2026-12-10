@@ -46,6 +46,6 @@ public partial class MainWindow
         _tool = Tool.Select;
         Render();
         RefreshCamSelection();
-        StatusText.Text = $"3D-modell {F(shape.Width)} × {F(shape.Height)} mm, {F(model.DepthMm)} mm djup. Välj fräs under Smart CAM (3D-fräsning), gärna en rak för grovfräsning och en kulfräs som andra fräs.";
+        StatusText.Text = $"3D-modell {F(shape.Width)} × {F(shape.Height)} mm, {F(model.DepthMm)} mm djup. Gå till CAM och lägg till en 3D-grovfräsning med rak fräs och en 3D-finfräsning med kulfräs.";
     }
 }
