@@ -53,7 +53,30 @@ public partial class MainWindow
         if (second is not null) UpdateCamSummary();
     }
 
-    private double? _secondFeed, _secondPlunge, _secondRpm;
+    /// <summary>The second tool's (the chamfer's) feed, plunge and speed have values of their own: from the operation or the library.</summary>
+    private bool _secondSpeedsSet, _chamferSpeedsSet;
+
+    private static void SetSpeeds(TextBox feed, TextBox plunge, TextBox rpm, double f, double p, double r)
+    { feed.Text = F(f); plunge.Text = F(p); rpm.Text = F(r); }
+
+    /// <summary>
+    /// A second tool or chamfer that was just switched on starts from the main tool's feed, plunge and speed; choosing
+    /// a library tool then fills in that tool's. Only the first time, so typed values survive switching it off and on.
+    /// </summary>
+    private void SeedExtraToolSpeeds()
+    {
+        if (CamFeed is null || CamPlunge is null || CamRpm is null) return;   // the XAML is still loading
+        if (!_secondSpeedsSet && CamSecondEnabled?.IsChecked == true)
+        {
+            _secondSpeedsSet = true;
+            (CamSecondFeed.Text, CamSecondPlunge.Text, CamSecondRpm.Text) = (CamFeed.Text, CamPlunge.Text, CamRpm.Text);
+        }
+        if (!_chamferSpeedsSet && CamChamferEnabled?.IsChecked == true)
+        {
+            _chamferSpeedsSet = true;
+            (CamChamferFeed.Text, CamChamferPlunge.Text, CamChamferRpm.Text) = (CamFeed.Text, CamPlunge.Text, CamRpm.Text);
+        }
+    }
 
     private ToolDefinition? SecondTool => CamSecondTool?.SelectedItem is ToolDefinition t && t != CustomTool ? t : null;
 
@@ -71,7 +94,8 @@ public partial class MainWindow
         CamSecondPass.Text = F(v.DepthPerPass);
         // A new finishing tool starts from the usual stepover for its size; change it after choosing the tool.
         CamSecondStepover.Text = F(Math.Round(CNCStudio.Core.CamSecondPass.DefaultFinishStepoverMm(t.Diameter), 3));
-        _secondFeed = v.FeedRate; _secondPlunge = v.PlungeRate; _secondRpm = v.SpindleRpm;
+        _secondSpeedsSet = true;
+        SetSpeeds(CamSecondFeed, CamSecondPlunge, CamSecondRpm, v.FeedRate, v.PlungeRate, v.SpindleRpm);
         UpdateCamSummary();
     }
 
@@ -102,6 +126,7 @@ public partial class MainWindow
         CamPlunge.Text = F(v.PlungeRate);
         CamPass.Text = F(v.DepthPerPass);
         CamRpm.Text = F(v.SpindleRpm);
+        UpdateCamPanels();                       // names the tool the speeds are for
         UpdateCamSummary();
         StatusText.Text = t.Kind == ToolKind.VBit
             ? $"V-fräs vald ({F(t.AngleDeg)}°): bearbetningen är V-carving."
@@ -180,15 +205,13 @@ public partial class MainWindow
         RememberChange();
         _document.MaterialId = id;
         _document.MaterialName = id is null ? null : _materials.Find(id)?.Name ?? _document.MaterialName;
-        var affected = _document.CamOperations
-            .Select(op => (op, tool: _tools.Tools.FirstOrDefault(t => t.Name == op.ToolName && Math.Abs(t.Diameter - op.ToolDiameter) < 1e-9)))
-            .Where(x => x.tool is not null).ToList();
+        var affected = _document.CamOperations.Where(_tools.HasToolFor).ToList();   // also by their second tool or chamfer
         if (affected.Count > 0 && AppDialog.Show(this,
                 $"Materialet är nu {(id is null ? "inte valt" : m.Name)}.\n\nUppdatera matning, nedmatning, djup per pass och varvtal för {affected.Count} operation(er) " +
                 "med fräsarnas skärdata för materialet (eller standardvärden där skärdata saknas)?",
                 "Byt material", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
         {
-            foreach (var (op, tool) in affected) tool!.ApplyTo(op, id);
+            foreach (var op in affected) _tools.ApplyCuttingData(op, id);
             _camPlanner.Clear();
             RefreshCamSelection();
         }

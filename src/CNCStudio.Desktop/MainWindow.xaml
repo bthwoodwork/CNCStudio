@@ -3,7 +3,7 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="clr-namespace:CNCStudio.Desktop"
  xmlns:ad="https://github.com/Dirkster99/AvalonDock"
- Title="CNC Studio 0.9.105 – verktygslist" Width="1500" Height="930" MinWidth="1060" MinHeight="650"
+ Title="CNC Studio 0.9.106 – verktygslist" Width="1500" Height="930" MinWidth="1060" MinHeight="650"
  KeyDown="Window_KeyDown" PreviewKeyDown="Window_PreviewKeyDown" PreviewKeyUp="Window_PreviewKeyUp" Deactivated="Window_Deactivated" Loaded="Window_Loaded" Closing="MainWindow_Closing"
  Background="#17212C" Foreground="#E8F1FA">
  <Window.Resources>
@@ -699,6 +699,12 @@
                       <StackPanel Grid.Column="1" x:Name="CamSecondStepoverPanel" Visibility="Collapsed"><TextBlock Text="Stegning (mm)" Style="{StaticResource FieldLabel}"/><TextBox x:Name="CamSecondStepover" Text="0.16" TextChanged="CamInput_Changed"
                           ToolTip="Avståndet mellan finfräsningens rader. Mindre ger jämnare yta men längre tid. Tumregel för kulfräs: 5–25 % av kulans diameter."/></StackPanel>
                     </Grid>
+                    <Grid>
+                      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                      <StackPanel><TextBlock Text="Matning" Style="{StaticResource FieldLabel}"/><TextBox x:Name="CamSecondFeed" Text="1000" TextChanged="CamInput_Changed" ToolTip="Den andra fräsens skärande matning, mm/min. Fylls i från biblioteket när du väljer fräs och kan ändras."/></StackPanel>
+                      <StackPanel Grid.Column="1"><TextBlock Text="Nedmatning" Style="{StaticResource FieldLabel}"/><TextBox x:Name="CamSecondPlunge" Text="300" TextChanged="CamInput_Changed" ToolTip="Den andra fräsens matning nedåt i Z, mm/min"/></StackPanel>
+                      <StackPanel Grid.Column="2"><TextBlock Text="Varvtal" Style="{StaticResource FieldLabel}"/><TextBox x:Name="CamSecondRpm" Text="18000" TextChanged="CamInput_Changed" ToolTip="Den andra fräsens varvtal, varv/min"/></StackPanel>
+                    </Grid>
                     <StackPanel x:Name="CamRoughAllowancePanel" Visibility="Collapsed"><TextBlock Text="Grovfräsningen sparar (mm)" Style="{StaticResource FieldLabel}"/><TextBox x:Name="CamRoughAllowance" Text="0.5" TextChanged="CamInput_Changed"
                         ToolTip="Så mycket material grovfräsningen lämnar på ytan till finfräsningen. Standard 0,5 mm. Mer skonar finfräsen mot trappsteg men ger den mer att ta; mindre gör finfräsningen lättare om grovfräsen är exakt."/></StackPanel>
                     <TextBlock x:Name="CamSecondHint" Text="" TextWrapping="Wrap" FontSize="10.5" Foreground="#8CA3BA" Margin="3,2,3,0"/>
@@ -714,6 +720,12 @@
                       <StackPanel><TextBlock Text="Fasbredd (mm)" Style="{StaticResource FieldLabel}"/><TextBox x:Name="CamChamferWidth" Text="1.5" TextChanged="CamInput_Changed"/></StackPanel>
                       <StackPanel Grid.Column="1"><TextBlock Text="Diameter" Style="{StaticResource FieldLabel}"/><TextBox x:Name="CamChamferDiameter" Text="12.7" TextChanged="CamInput_Changed"/></StackPanel>
                       <StackPanel Grid.Column="2"><TextBlock Text="Vinkel °" Style="{StaticResource FieldLabel}"/><TextBox x:Name="CamChamferAngle" Text="90" TextChanged="CamInput_Changed"/></StackPanel>
+                    </Grid>
+                    <Grid>
+                      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                      <StackPanel><TextBlock Text="Matning" Style="{StaticResource FieldLabel}"/><TextBox x:Name="CamChamferFeed" Text="1000" TextChanged="CamInput_Changed" ToolTip="Fasfräsens skärande matning, mm/min. Fylls i från biblioteket när du väljer fräs och kan ändras."/></StackPanel>
+                      <StackPanel Grid.Column="1"><TextBlock Text="Nedmatning" Style="{StaticResource FieldLabel}"/><TextBox x:Name="CamChamferPlunge" Text="300" TextChanged="CamInput_Changed" ToolTip="Fasfräsens matning nedåt i Z, mm/min"/></StackPanel>
+                      <StackPanel Grid.Column="2"><TextBlock Text="Varvtal" Style="{StaticResource FieldLabel}"/><TextBox x:Name="CamChamferRpm" Text="18000" TextChanged="CamInput_Changed" ToolTip="Fasfräsens varvtal, varv/min"/></StackPanel>
                     </Grid>
                   </StackPanel>
                 </StackPanel>
@@ -737,6 +749,7 @@
             <!-- 3. Speeds -->
             <Border Style="{StaticResource CamCard}">
               <StackPanel>
+                <TextBlock x:Name="CamSpeedsFor" Text="" TextWrapping="Wrap" FontSize="11.5" Foreground="#A5C0D9" Margin="3,0,3,4" Visibility="Collapsed"/>
                 <Grid>
                   <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
                   <StackPanel><TextBlock Text="Matning" Style="{StaticResource FieldLabel}" ToolTip="Skärande matning, mm/min (G1 F)"/><TextBox x:Name="CamFeed" Text="1000" TextChanged="CamInput_Changed" ToolTip="mm/min"/></StackPanel>

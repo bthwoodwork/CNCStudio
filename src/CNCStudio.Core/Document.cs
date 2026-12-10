@@ -250,7 +250,17 @@ public static class CamValidation
                 return "Andra fräsens djup per pass måste vara större än 0.";
             if (!double.IsFinite(operation.SecondFeedRate) || operation.SecondFeedRate < 1 || operation.SecondFeedRate > 20000 ||
                 !double.IsFinite(operation.SecondPlungeRate) || operation.SecondPlungeRate < 1 || operation.SecondPlungeRate > 20000)
-                return "Andra fräsens matning måste vara 1–20000 mm/min.";
+                return "Andra fräsens matning och nedmatning måste vara 1–20000 mm/min.";
+            if (!double.IsFinite(operation.SecondSpindleRpm) || operation.SecondSpindleRpm < 0 || operation.SecondSpindleRpm > 60000)
+                return "Andra fräsens varvtal måste vara 0–60000 varv/min.";
+        }
+        if (operation.ChamferEnabled && operation.Kind is CamOperationKind.Outside or CamOperationKind.Inside or CamOperationKind.Pocket)
+        {
+            if (!double.IsFinite(operation.ChamferFeedRate) || operation.ChamferFeedRate < 1 || operation.ChamferFeedRate > 20000 ||
+                !double.IsFinite(operation.ChamferPlungeRate) || operation.ChamferPlungeRate < 1 || operation.ChamferPlungeRate > 20000)
+                return "Fasfräsens matning och nedmatning måste vara 1–20000 mm/min.";
+            if (!double.IsFinite(operation.ChamferSpindleRpm) || operation.ChamferSpindleRpm < 0 || operation.ChamferSpindleRpm > 60000)
+                return "Fasfräsens varvtal måste vara 0–60000 varv/min.";
         }
         if (operation.Kind == CamOperationKind.VCarvePlug &&
             (!double.IsFinite(operation.InlayClearanceMm) || operation.InlayClearanceMm < 0 || operation.InlayClearanceMm > 2))

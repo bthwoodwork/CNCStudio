@@ -31,6 +31,9 @@ public partial class MainWindow
         if (_loadingChamferTools || ChamferTool is not { } t) return;
         CamChamferDiameter.Text = F(t.Diameter);
         CamChamferAngle.Text = F(t.AngleDeg);
+        var v = t.CuttingFor(_document.MaterialId);
+        _chamferSpeedsSet = true;
+        SetSpeeds(CamChamferFeed, CamChamferPlunge, CamChamferRpm, v.FeedRate, v.PlungeRate, v.SpindleRpm);
         CamInput_Changed(sender, e);
     }
 
@@ -43,6 +46,8 @@ public partial class MainWindow
         CamChamferWidth.Text = F(d.ChamferWidthMm);
         CamChamferDiameter.Text = F(d.ChamferToolDiameter);
         CamChamferAngle.Text = F(d.ChamferAngleDeg);
+        _chamferSpeedsSet = op?.ChamferEnabled == true;
+        if (_chamferSpeedsSet) SetSpeeds(CamChamferFeed, CamChamferPlunge, CamChamferRpm, d.ChamferFeedRate, d.ChamferPlungeRate, d.ChamferSpindleRpm);
         RefreshChamferTools(d.ChamferToolName);
     }
 
@@ -52,14 +57,12 @@ public partial class MainWindow
         if (CamChamferEnabled is null) return true;
         op.ChamferEnabled = op.Kind is CamOperationKind.Outside or CamOperationKind.Inside or CamOperationKind.Pocket && CamChamferEnabled.IsChecked == true;
         if (!op.ChamferEnabled) return true;
-        if (!Parse(CamChamferWidth, out var w) || !Parse(CamChamferDiameter, out var d) || !Parse(CamChamferAngle, out var a)) return false;
+        if (!Parse(CamChamferWidth, out var w) || !Parse(CamChamferDiameter, out var d) || !Parse(CamChamferAngle, out var a) ||
+            !Parse(CamChamferFeed, out var feed) || !Parse(CamChamferPlunge, out var plunge) || !Parse(CamChamferRpm, out var rpm)) return false;
         op.ChamferWidthMm = w; op.ChamferToolDiameter = d; op.ChamferAngleDeg = a;
         var tool = ChamferTool is { } t && Math.Abs(t.Diameter - d) < 1e-9 && Math.Abs(t.AngleDeg - a) < 1e-9 ? t : null;
         op.ChamferToolName = tool?.Name;
-        var cut = tool?.CuttingFor(_document.MaterialId);
-        op.ChamferFeedRate = cut?.FeedRate ?? op.FeedRate;
-        op.ChamferPlungeRate = cut?.PlungeRate ?? op.PlungeRate;
-        op.ChamferSpindleRpm = cut?.SpindleRpm ?? op.SpindleRpm;
+        op.ChamferFeedRate = feed; op.ChamferPlungeRate = plunge; op.ChamferSpindleRpm = rpm;
         return true;
     }
 

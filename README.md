@@ -1,4 +1,4 @@
-# CNC Studio – källkod (senaste: 0.9.105)
+# CNC Studio – källkod (senaste: 0.9.106)
 
 ## 0.5.6 – CAM-kontroll av fastspänningar (XY)
 
@@ -265,6 +265,16 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
 **Tester:** 316 tester. Inte testad mot riktig maskin ännu.
 ### Release-bygge
 `powershell -ExecutionPolicy Bypass -File tools\publish.ps1` bygger en fristående `CNC Studio.exe` (ingen .NET-installation behövs) med `Installera.txt` till `<CNC Studio-mappen>\Programversioner\CNC Studio <version>`. CNC Studio-mappen är synkmappen (Arkiv → Synkmapp), annars Dokument\CNC Studio. En befintlig version skrivs aldrig över.
+
+## 0.9.106 – Egen matning, nedmatning och varvtal för den andra fräsen
+
+- **Andra fräsen har egna fält** för matning, nedmatning och varvtal i Fräsning (3D-finfräsning, fickans detaljpass och V-carvingens bottenpass). Förut hämtades de från biblioteket när fräsen valdes, men de syntes inte och gick inte att ändra.
+- **Fasningen också** (*Fasa övre kanten med V-fräs*). Dess värden hämtades dessutom om från biblioteket vid varje *Spara CAM*.
+- **Så fylls de i:** från biblioteket när fräsen väljs, med skärdata för projektets material. Slås en andra fräs på utan att någon väljs ur biblioteket börjar den med den första fräsens värden.
+- **Fälten längst ned** gäller fräsen överst, och det står nu ovanför dem när operationen har två fräsar.
+- **Byt material** uppdaterar skärdata för alla operationens fräsar. Förut uppdaterades bara den första.
+- **Kontroll:** andra fräsens varvtal och fasfräsens matning, nedmatning och varvtal kontrolleras som den första fräsens.
+- **Tester:** varje program får sin egen fräs F och S, en ändrad matning når programmet utan att banorna räknas om, orimliga värden stoppas, och materialbytet.
 
 ## 0.9.105 – Mittenknappen panorerar i 3D igen
 

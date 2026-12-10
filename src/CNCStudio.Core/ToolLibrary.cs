@@ -174,6 +174,31 @@ public sealed class ToolLibrary
 
     public List<ToolDefinition> Tools { get; set; } = new();
 
+    private ToolDefinition? Find(string? name, double diameter) =>
+        name is null ? null : Tools.FirstOrDefault(t => t.Name == name && Math.Abs(t.Diameter - diameter) < 1e-9);
+    private ToolDefinition? MainTool(CamOperation op) => Find(op.ToolName, op.ToolDiameter);
+    private ToolDefinition? SecondTool(CamOperation op) => op.SecondToolEnabled ? Find(op.SecondToolName, op.SecondToolDiameter) : null;
+    private ToolDefinition? ChamferTool(CamOperation op) => op.ChamferEnabled ? Find(op.ChamferToolName, op.ChamferToolDiameter) : null;
+
+    /// <summary>Is any of the operation's tools – the main one, the second one or the chamfer's V-bit – in the library?</summary>
+    public bool HasToolFor(CamOperation op) => (MainTool(op) ?? SecondTool(op) ?? ChamferTool(op)) is not null;
+
+    /// <summary>
+    /// Gives each of the operation's library tools its own cutting data for the material (its default values when it has
+    /// none). A tool that is not in the library keeps the values it has.
+    /// </summary>
+    public void ApplyCuttingData(CamOperation op, Guid? materialId)
+    {
+        MainTool(op)?.ApplyTo(op, materialId);
+        if (SecondTool(op)?.CuttingFor(materialId) is { } s)
+        {
+            op.SecondFeedRate = s.FeedRate; op.SecondPlungeRate = s.PlungeRate; op.SecondSpindleRpm = s.SpindleRpm;
+            if (op.Kind != CamOperationKind.Carve3D) op.SecondDepthPerPass = s.DepthPerPass;   // 3D finishing is one pass over the surface
+        }
+        if (ChamferTool(op)?.CuttingFor(materialId) is { } c)
+        { op.ChamferFeedRate = c.FeedRate; op.ChamferPlungeRate = c.PlungeRate; op.ChamferSpindleRpm = c.SpindleRpm; }
+    }
+
     /// <summary>
     /// The categories in the order they are shown, including empty ones the user has made. A category a
     /// tool uses but that is not in the list (old files, or the default by tool type) is shown after these.

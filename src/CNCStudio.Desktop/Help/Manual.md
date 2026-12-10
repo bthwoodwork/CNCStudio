@@ -162,9 +162,9 @@ Markera en form och öppna panelen **Fräsning** (F2):
 - **Flytta hållflikarna själv** – dra en gul flik längs banan i ritytan. Högerklicka på en flik för att ta bort den eller fördela flikarna jämnt igen, och på banan för att lägga till en flik där. Flikar som skulle hamna för nära en annan läggs inte ut.
 - **Tunt sista lager i stället för flikar** (genomskärning) – sista passet stannar t.ex. 0,3 mm ovanför botten. Delarna sitter kvar i ett tunt lager och skärs med kniv eller slipas loss efteråt – inga flikar att putsa bort.
 - **Stegning** för ficka och planfräsning.
-- **Fasa övre kanten med V-fräs** (kontur och ficka) – ett eget program med V-fräsen längs kanten innan delen skärs ut, medan den sitter fast. Välj V-fräs ur biblioteket och fasbredd.
+- **Fasa övre kanten med V-fräs** (kontur och ficka) – ett eget program med V-fräsen längs kanten innan delen skärs ut, medan den sitter fast. Välj V-fräs ur biblioteket och fasbredd. V-fräsen har egna fält för matning, nedmatning och varvtal.
 - **Dogbones i innerhörn** (invändig och utvändig kontur, ficka) – ett runt urtag i varje skarpt hörn som fräsen inte når, så att en fyrkantig tapp eller del passar i det frästa. Rundade hörn och kurvor lämnas som de är.
-- **Andra fräs** – grovbearbetning med en stor fräs och finbearbetning eller detaljer med en mindre (ficka, V-carving och 3D).
+- **Andra fräs** – grovbearbetning med en stor fräs och finbearbetning eller detaljer med en mindre (ficka, V-carving och 3D). Den andra fräsen har egna fält för **matning, nedmatning och varvtal**. De fylls i från biblioteket när du väljer fräs och kan ändras. Fälten längst ned i Fräsning gäller fräsen överst.
 - **Avancerat:** rampad nedmatning (vinkel och matning) och fräsriktning (medfräsning eller motfräsning).
 
 Klicka **Spara CAM**. Banan räknas ut direkt och visas som grön streckad linje (fräscentrum) med gula hållflikar.

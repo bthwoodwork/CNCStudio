@@ -1573,9 +1573,8 @@ public partial class MainWindow : Window
             CamSecondPass.Text = F(operation?.SecondDepthPerPass ?? 2);
             CamRoughAllowance.Text = F(operation?.RoughAllowanceMm ?? Carve3DToolpaths.DefaultRoughAllowanceMm);
             CamSecondStepover.Text = F(Math.Round(operation is null ? CNCStudio.Core.CamSecondPass.DefaultFinishStepoverMm(3.175) : CNCStudio.Core.CamSecondPass.FinishStepoverMm(operation), 3));
-            _secondFeed = operation?.SecondToolEnabled == true ? operation.SecondFeedRate : null;
-            _secondPlunge = operation?.SecondToolEnabled == true ? operation.SecondPlungeRate : null;
-            _secondRpm = operation?.SecondToolEnabled == true ? operation.SecondSpindleRpm : null;
+            _secondSpeedsSet = operation?.SecondToolEnabled == true;
+            if (_secondSpeedsSet) SetSpeeds(CamSecondFeed, CamSecondPlunge, CamSecondRpm, operation!.SecondFeedRate, operation.SecondPlungeRate, operation.SecondSpindleRpm);
             SelectSecondTool(operation?.SecondToolName);
             CamInlayClearance.Text = F(operation?.Kind == CamOperationKind.VCarvePlug ? operation.InlayClearanceMm : 0.05);
             CamDepth.Text = F(operation?.Kind == CamOperationKind.Chamfer ? operation.ChamferWidthMm : operation?.TotalDepth ?? _selected?.Model?.DepthMm ?? 6);
@@ -1606,6 +1605,7 @@ public partial class MainWindow : Window
 
     private void CamInput_Changed(object sender, RoutedEventArgs e)
     {
+        if (!_loadingCam) SeedExtraToolSpeeds();
         UpdateCamPanels();
         if (!_loadingCam) UpdateCamSummary();
     }
@@ -1649,6 +1649,13 @@ public partial class MainWindow : Window
                 : pocket
                 ? "Den stora fräsen tar fickan; den mindre tar bara det den stora inte når – hörn och smala partier. Två program, ett per fräs."
                 : "Den raka fräsen tar de breda plana bottnarna; V-fräsen bara kanterna. Mycket snabbare än att rensa med V-fräsen. Två program, ett per fräs.";
+        }
+        // With two tools the speeds at the bottom are the main tool's: say so, the other tool has its own fields above.
+        if (CamSpeedsFor is not null)
+        {
+            bool twoTools = (pocket || vcarve || carve3d) && CamSecondEnabled?.IsChecked == true || contourOrPocket && CamChamferEnabled?.IsChecked == true;
+            CamSpeedsFor.Visibility = twoTools ? Visibility.Visible : Visibility.Collapsed;
+            CamSpeedsFor.Text = $"Gäller fräsen överst: {SelectedTool?.Name ?? $"Ø {CamDiameter?.Text} mm"}. Den andra fräsen har egna värden ovanför.";
         }
         PocketSettingsPanel.Visibility = pocket || face || carve3d ? Visibility.Visible : Visibility.Collapsed;
         if (FaceSettingsPanel is not null) FaceSettingsPanel.Visibility = face ? Visibility.Visible : Visibility.Collapsed;
@@ -1730,6 +1737,10 @@ public partial class MainWindow : Window
         if (CamFeed is null || CamPlunge is null || CamRpm is null ||
             !Parse(CamFeed, out var feed) || !Parse(CamPlunge, out var plunge) || !Parse(CamRpm, out var rpm))
             return null;
+        double secondFeed = feed, secondPlunge = plunge, secondRpm = rpm;
+        if (second && (CamSecondFeed is null || CamSecondPlunge is null || CamSecondRpm is null ||
+                       !Parse(CamSecondFeed, out secondFeed) || !Parse(CamSecondPlunge, out secondPlunge) || !Parse(CamSecondRpm, out secondRpm)))
+            return null;
         var plungeMode = CamPlungeMode is not null && CamPlungeMode.SelectedIndex == (int)PlungeMode.Ramp ? PlungeMode.Ramp : PlungeMode.Vertical;
         double rampAngle = defaults.RampAngleDeg;
         if (CamRampAngle is not null && !Parse(CamRampAngle, out rampAngle))
@@ -1764,7 +1775,7 @@ public partial class MainWindow : Window
             SecondToolKind = SecondTool is { Kind: not ToolKind.VBit } stk && Math.Abs(stk.Diameter - secondDia) < 1e-9 ? stk.Kind : ToolKind.FlatEndMill,
             SecondToolAngleDeg = SecondTool is { Kind: ToolKind.TaperedBallNose } sta && Math.Abs(sta.Diameter - secondDia) < 1e-9 ? sta.AngleDeg : defaults.SecondToolAngleDeg,
             SecondToolName = second && SecondTool is { } st && Math.Abs(st.Diameter - secondDia) < 1e-9 ? st.Name : null,
-            SecondFeedRate = _secondFeed ?? feed, SecondPlungeRate = _secondPlunge ?? plunge, SecondSpindleRpm = _secondRpm ?? rpm,
+            SecondFeedRate = secondFeed, SecondPlungeRate = secondPlunge, SecondSpindleRpm = secondRpm,
             Plunge = plungeMode, RampAngleDeg = rampAngle, RampFeedPercent = rampFeed,
             FaceOverhangMm = CamFaceOverhang is not null && Parse(CamFaceOverhang, out var overhang) ? overhang : defaults.FaceOverhangMm,
             FaceAlongY = CamFaceDirection?.SelectedIndex == 1,
