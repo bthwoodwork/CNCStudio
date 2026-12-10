@@ -130,6 +130,51 @@ public class Carve3DModelOnlyTests
         finally { File.Delete(file); }
     }
 
+    /// <summary>A plate with a raised middle: at the deeper levels only a strip along each side is left to rough.</summary>
+    private static DesignShape Ridge()
+    {
+        var t = new List<(Vector3, Vector3, Vector3)>();
+        void Plate(float x0, float x1, float z) { var a = new Vector3(x0, 0, z); var b = new Vector3(x1, 0, z); var c = new Vector3(x1, 100, z); var d = new Vector3(x0, 100, z); t.Add((a, b, c)); t.Add((a, c, d)); }
+        Plate(0, 20, 0); Plate(20, 80, 5); Plate(80, 100, 0);
+        return new DesignShape { Kind = ShapeKind.Rectangle, X = 40, Y = 40, Width = 100, Height = 100, Model = Model3D.FromStl(Stl.Write(t), "ridge", 5) };
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Roughing_finishes_one_side_before_the_other(bool only)
+    {
+        var s = Ridge();
+        var p = ContourToolpaths.Generate(s, Rough(s, only), 18);
+        double between = p.Centerlines.Zip(p.Centerlines.Skip(1), (a, b) => PathMath.Distance(a[^1], b[0])).Sum();
+        // Two levels and two sides: a few crossings, not one for each of the 40 rows.
+        Assert.True(between < 600, $"{between:0} mm between the paths");
+        Assert.True(p.Centerlines.Count <= 8, $"{p.Centerlines.Count} paths");
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(45)]
+    public void Finishing_covers_the_whole_model_without_gouging_or_climbing_the_material_around_it(double angle)
+    {
+        var s = Ell();
+        var op = Finish(s, true, angle);
+        var p = ContourToolpaths.Generate(s, op, 18);
+        var map = Heightmap.Build(s);
+        var cuts = Cuts(p).ToList();
+        // Near the outline the model is at most 2 below the top and the base 5: nothing outside the model is at the top.
+        Assert.All(cuts, c => Assert.True(c.Z >= map.At(c.P.X, c.P.Y) - 0.05 || Outside(c.P) > 0));
+        Assert.DoesNotContain(cuts, c => Outside(c.P) > 1.5 && c.Z > -4.5);
+        var seen = cuts.Select(c => ((int)Math.Floor(c.P.X), (int)Math.Floor(c.P.Y))).ToHashSet();
+        for (int x = 41; x < 139; x++)
+            for (int y = 41; y < 139; y++)
+            {
+                var q = new CamPoint(x + 0.5, y + 0.5);
+                if (Outside(q) > 0 || x is >= 48 and <= 72 && y is >= 108 and <= 132) continue;      // the raised square is level with the material
+                Assert.True(seen.Contains((x, y)), $"({x}, {y}) is not finished");
+            }
+    }
+
     [Fact]
     public void Changing_the_choice_recomputes_the_path()
     {

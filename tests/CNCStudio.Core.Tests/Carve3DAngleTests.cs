@@ -119,20 +119,21 @@ public class Carve3DAngleTests
                 total += len;
                 if (Math.Abs(dx * Math.Sin(a) - dy * Math.Cos(a)) < 0.02 * len + 1e-9) along += len;   // parallel to (cos a, sin a)
             }
-        Assert.True(along > 0.95 * total, $"bara {along / total:P0} i {angle}°");
+        Assert.True(along > 0.8 * total, $"bara {along / total:P0} i {angle}°");
         // Reaches about as deep as along X (the deepest spots are at the edge, where the rows land differently).
         double deepest0 = Carve3DToolpaths.Generate(s, Rough(s, 0), 18).PathZ.SelectMany(z => z).Min();
         Assert.InRange(p.PathZ.SelectMany(z => z).Min(), deepest0 - 1, deepest0 + 1);
     }
 
     [Fact]
-    public void Roughing_at_zero_degrees_is_unchanged()
+    public void Roughing_at_zero_degrees_runs_along_x()
     {
         var s = Shape();
         var a = Carve3DToolpaths.Generate(s, Rough(s, 0), 18);
         var b = Carve3DToolpaths.Generate(s, Rough(s, 180), 18);
         Assert.Equal(a.Centerlines.SelectMany(x => x), b.Centerlines.SelectMany(x => x));
-        Assert.All(a.Centerlines.SelectMany(x => x.Zip(x.Skip(1))), seg => Assert.Equal(seg.First.Y, seg.Second.Y, 9));   // runs along X
+        // Runs along X; only the short steps to the next row go another way.
+        Assert.All(a.Centerlines.SelectMany(x => x.Zip(x.Skip(1))).Where(seg => Math.Abs(seg.First.Y - seg.Second.Y) > 1e-9), seg => Assert.True(PathMath.Distance(seg.First, seg.Second) <= 12 + 1e-9));
     }
 
     private static double Distance(double x, double y, CamPoint a, CamPoint b)

@@ -45,7 +45,7 @@ public class Carve3DLinkTests
         var moves = report.Motion.Moves;
         int links = moves.Count(mv => mv.Purpose == LinkPurpose);
         int travelLifts = moves.Count(mv => mv.Purpose == "Lyft till förflyttningshöjd");
-        Assert.True(links > 20, $"{links} short links");
+        Assert.InRange(links, 1, 20);                  // between areas only: rows next to each other are joined
         Assert.True(travelLifts <= 3, $"{travelLifts} lifts to travel height");
         // Links are G1 at the cutting feed, never rapids, and always below travel height.
         Assert.All(moves.Where(mv => mv.Purpose == LinkPurpose), mv =>
@@ -100,6 +100,8 @@ public class Carve3DLinkTests
             return best;
         }
         int checkedLinks = 0;
+        double deepestBite = 0;
+        int samples = 0, deep = 0;
         foreach (var mv in report.Motion.Moves.Where(mv => mv.OperationIndex == 0 || mv.Purpose == LinkPurpose))
         {
             if (mv.Purpose == LinkPurpose)
@@ -121,10 +123,19 @@ public class Carve3DLinkTests
                 double len = Math.Sqrt(Math.Pow(path[i].X - path[i - 1].X, 2) + Math.Pow(path[i].Y - path[i - 1].Y, 2));
                 int n = Math.Max(1, (int)Math.Ceiling(len / 0.2));
                 for (int t = 0; t <= n; t++)
-                    Stamp(path[i - 1].X + (path[i].X - path[i - 1].X) * t / n, path[i - 1].Y + (path[i].Y - path[i - 1].Y) * t / n, z[i - 1] + (z[i] - z[i - 1]) * t / n);
+                {
+                    double x = path[i - 1].X + (path[i].X - path[i - 1].X) * t / n, y = path[i - 1].Y + (path[i].Y - path[i - 1].Y) * t / n, tip = z[i - 1] + (z[i] - z[i - 1]) * t / n;
+                    double bite = HighestUnder(x, y) - tip;
+                    deepestBite = Math.Max(deepestBite, bite);
+                    samples++;
+                    if (bite > 3.6) deep++;
+                    Stamp(x, y, tip);
+                }
             }
         }
-        Assert.True(checkedLinks > 20);
+        Assert.True(checkedLinks > 0);
+        // A level (3 mm) at a time, also on the steps between rows; a single spot can be the check's own grid at a wall.
+        Assert.True(deep <= samples / 2000, $"{deepestBite:0.##} mm at once, {deep} of {samples}");
     }
 
     [Fact]

@@ -11,7 +11,7 @@ namespace CNCStudio.Core;
 /// <see cref="CamOperation.ModelOnly"/> the area is the model's outline and a margin instead of the shape's box.
 /// <list type="bullet">
 /// <item>Roughing (Carve3DRough): level by level, depth per pass deep, leaving
-/// <see cref="CamOperation.RoughAllowanceMm"/> on the surface (default <see cref="DefaultRoughAllowanceMm"/>); only where there is material left on that level (lifting between).</item>
+/// <see cref="CamOperation.RoughAllowanceMm"/> on the surface (default <see cref="DefaultRoughAllowanceMm"/>); only where there is material left on that level, one area at a time (lifting between areas).</item>
 /// <item>Finishing (Carve3DFinish, usually a ball nose, or the only tool): one zig-zag over the whole model following
 /// the surface, small stepover – only where the model goes below the material's top (surfaces level with it are not cut).</item>
 /// </list>
@@ -201,11 +201,165 @@ public static class Carve3DToolpaths
             Add(run, link: true);
         }
 
+        // Roughing: the material left, cell by cell, so that a step between rows never meets more than one level of it
+        // (between the rows' ends there are points left standing from the levels above).
+        float[]? stock = null;
+        void Cut(double x, double y, double z)
+        {
+            if (stock is null) return;
+            int ci = (int)Math.Floor((x - map.X0) / map.Cell), cj = (int)Math.Floor((y - map.Y0) / map.Cell);
+            foreach (var (di, dj, drop) in kernel)
+            {
+                int i = ci + di, j = cj + dj;
+                if (i >= 0 && j >= 0 && i < map.Nx && j < map.Ny && z + drop < stock[j * map.Nx + i]) stock[j * map.Nx + i] = (float)(z + drop);
+            }
+        }
+        double Bite(double x, double y, double z)
+        {
+            if (stock is null) return 0;
+            int ci = (int)Math.Floor((x - map.X0) / map.Cell), cj = (int)Math.Floor((y - map.Y0) / map.Cell);
+            double most = 0;
+            foreach (var (di, dj, drop) in kernel)
+            {
+                int i = ci + di, j = cj + dj;
+                most = Math.Max(most, (i < 0 || j < 0 || i >= map.Nx || j >= map.Ny ? 0 : stock[j * map.Nx + i]) - z - drop);
+            }
+            return most;
+        }
+
+        // Runs (parts of rows) in an order that finishes one area before the next: always on to the nearest run left, from
+        // whichever end is nearer. Next to each other they are joined along the surface, without lifting. Between areas the
+        // tool crosses above the material as it was before this level, so the order does not matter for what it can meet.
+        void AddRuns(List<(int Row, int From, int To)> runs, double floor, double previous, bool surface)
+        {
+            if (runs.Count == 0) return;
+            double maxJoin = surface ? LiftWorthMm : 2 * op.ToolDiameter;
+            double Dist((double X, double Y) a, (double X, double Y) b) => Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y));
+            (double X, double Y) Grid(int row, int i) => At(xs[i], rows[row]);
+            double Z(double x, double y) => Math.Max(floor, Tip(x, y) + allowance);
+            (double X, double Y)? start = paths.Count > 0 ? (paths[^1][^1].X, paths[^1][^1].Y) : null;
+
+            // Row by row as they come, every other row backwards; kept when the nearest-first order is no shorter.
+            var plain = runs.GroupBy(q => q.Row).SelectMany(g => g.Key % 2 == 0 ? g.Select(q => (Run: q, Back: false)) : g.Reverse().Select(q => (Run: q, Back: true))).ToList();
+            var left = runs.GroupBy(q => q.Row).ToDictionary(g => g.Key, g => g.ToList());
+            var nearest = new List<((int Row, int From, int To) Run, bool Back)>();
+            var at = start ?? Grid(runs[0].Row, runs[0].From);
+            int atRow = Math.Clamp((int)Math.Round((-s * at.X + c * at.Y - v0) / step), 0, rows.Count - 1);
+            while (nearest.Count < runs.Count)
+            {
+                double best = double.MaxValue;
+                ((int Row, int From, int To) Run, bool Back) pick = default;
+                for (int d = 0; d < rows.Count && (d - 1) * step < best; d++)
+                    foreach (int row in d == 0 ? new[] { atRow } : new[] { atRow + d, atRow - d })
+                        if (left.TryGetValue(row, out var here))
+                            foreach (var q in here)
+                            {
+                                double a = Dist(at, Grid(row, q.From)), b = Dist(at, Grid(row, q.To));
+                                if (Math.Min(a, b) < best - 1e-9) { best = Math.Min(a, b); pick = (q, b < a); }
+                            }
+                nearest.Add(pick);
+                if (left[pick.Run.Row].Count == 1) left.Remove(pick.Run.Row); else left[pick.Run.Row].Remove(pick.Run);
+                atRow = pick.Run.Row;
+                at = Grid(atRow, pick.Back ? pick.Run.From : pick.Run.To);
+            }
+            double Between(List<((int Row, int From, int To) Run, bool Back)> order)
+            {
+                double sum = 0;
+                var p = start;
+                foreach (var (q, back) in order)
+                {
+                    if (p is { } from) { double d = Dist(from, Grid(q.Row, back ? q.To : q.From)); sum += d + (d > maxJoin ? LiftWorthMm : 0); }
+                    p = Grid(q.Row, back ? q.From : q.To);
+                }
+                return sum;
+            }
+
+            // The way to the next run along the surface, or null when the tool should lift instead.
+            List<(double X, double Y, double Z)>? Join((double X, double Y, double Z) a, (double X, double Y, double Z) b)
+            {
+                double len = Dist((a.X, a.Y), (b.X, b.Y));
+                if (!linksPossible || len > maxJoin) return null;
+                int n = Math.Max(1, (int)Math.Ceiling(len / sample));
+                var way = new List<(double X, double Y, double Z)>();
+                double climb = 0, z = a.Z;
+                for (int i = 1; i <= n; i++)
+                {
+                    double x = a.X + (b.X - a.X) * i / n, y = a.Y + (b.Y - a.Y) * i / n, next = i == n ? b.Z : Z(x, y);
+                    // Roughing: only through what this level takes. Higher up there is a part of the model in the way.
+                    if (!surface && (next > -previous + 0.5 || Bite(x, y, next) > -previous - floor + 0.1)) return null;
+                    climb += Math.Abs(next - z);
+                    z = next;
+                    if (i < n) way.Add((x, y, next));
+                }
+                return climb > LiftWorthMm ? null : way;
+            }
+
+            var pts = new List<(double X, double Y, double Z)>();
+            int inset = (int)Math.Ceiling((r - Math.Sqrt(Math.Max(r * r - step * step / 4, 0)) + map.Cell) / sample), lastRun = 0;
+            foreach (var (q, reversed) in Between(nearest) < Between(plain) ? nearest : plain)
+            {
+                var run = new List<(double X, double Y, double Z)>();
+                for (int i = q.From; i <= q.To; i++) { var g = Grid(q.Row, i); run.Add((g.X, g.Y, Math.Max(floor, tips[q.Row][i] + allowance))); }
+                if (reversed) run.Reverse();
+                if (pts.Count > 0)
+                {
+                    // Straight between the ends, or else a little way in on the rows, where no points are left standing.
+                    bool joined = false;
+                    foreach (int back in surface ? new[] { 0 } : new[] { 0, inset, 2 * inset })
+                    {
+                        if (back >= lastRun || back >= run.Count || Join(pts[^(1 + back)], run[back]) is not { } way) continue;
+                        for (int i = 0, end = pts.Count - 1; i < back; i++) pts.Add(pts[end - 1 - i]);
+                        pts.AddRange(way);
+                        for (int i = back; i > 0; i--) pts.Add(run[i]);
+                        foreach (var w in way) Cut(w.X, w.Y, w.Z);
+                        joined = true;
+                        break;
+                    }
+                    if (!joined) { Add(pts, link: true); pts = new(); }
+                }
+                pts.AddRange(run);
+                lastRun = run.Count;
+                foreach (var w in run) Cut(w.X, w.Y, w.Z);
+            }
+            Add(pts, link: true);
+        }
+
         var levels = new List<double>();
         if (finish && op.Kind == CamOperationKind.Carve3DFinish) levels.Add(model.DepthMm);
         else { for (double d = op.DepthPerPass; d < model.DepthMm - 1e-9; d += op.DepthPerPass) levels.Add(d); levels.Add(model.DepthMm); }
 
-        if (finish && levels.Count == 1 && angle != 0)
+        if (finish && levels.Count == 1 && op.ModelOnly)
+        {
+            // Only the model and as far out as the tool needs to reach down beside it – not up the material left standing.
+            var area = ModelOutline.Grown(shape, Widest(op, model.DepthMm) + step + map.Cell)
+                .Select(p => p.Select(q => (U: c * q.x + s * q.y, V: -s * q.x + c * q.y)).ToArray()).ToList();
+            var runs = new List<(int Row, int From, int To)>();
+            int ride = (int)(LiftWorthMm / sample);
+            for (int k = 0; k < rows.Count; k++)
+            {
+                var cuts = new List<double>();
+                foreach (var p in area)
+                    for (int i = 0, j = p.Length - 1; i < p.Length; j = i++)
+                        if ((p[i].V > rows[k]) != (p[j].V > rows[k])) cuts.Add(p[i].U + (p[j].U - p[i].U) * (rows[k] - p[i].V) / (p[j].V - p[i].V));
+                cuts.Sort();
+                for (int q = 0; q + 1 < cuts.Count; q += 2)
+                {
+                    int from = -1, last = -1;
+                    for (int i = Math.Max(0, (int)Math.Ceiling((cuts[q] - u0) / sample)); i < xs.Count && xs[i] <= cuts[q + 1]; i++)
+                    {
+                        if (tips[k][i] >= -SurfaceEps) continue;
+                        // Short stretches level with the material are ridden over, long ones skipped.
+                        if (from >= 0 && i - last > ride) { runs.Add((k, from, last)); from = -1; }
+                        if (from < 0) from = i;
+                        last = i;
+                    }
+                    if (from >= 0) runs.Add((k, from, last));
+                }
+            }
+            if (linksPossible) BoundFor(0);
+            AddRuns(runs, -model.DepthMm, 0, surface: true);
+        }
+        else if (finish && levels.Count == 1 && angle != 0)
         {
             // A zig-zag over everything with the rows at an angle to X: rows across the rectangle, each clipped to it,
             // the step between rows along its edge following the surface.
@@ -262,22 +416,23 @@ public static class Carve3DToolpaths
         else
         {
             double previous = 0;
+            stock = new float[map.Nx * map.Ny];
             foreach (double depth in levels)
             {
                 double floor = -depth;
                 if (linksPossible) BoundFor(previous);
+                var runs = new List<(int Row, int From, int To)>();
                 for (int k = 0; k < rows.Count; k++)
                 {
-                    var run = new List<(double, double, double)>();
-                    var idx = k % 2 == 0 ? Enumerable.Range(0, xs.Count).ToList() : Enumerable.Range(0, xs.Count).Reverse().ToList();
-                    foreach (int i in idx)
+                    int from = -1;
+                    for (int i = 0; i <= xs.Count; i++)
                     {
-                        double z = Math.Max(floor, tips[k][i] + allowance);
-                        if (z < -previous - 1e-6) { var q = At(xs[i], rows[k]); run.Add((q.X, q.Y, z)); }
-                        else if (run.Count > 0) { Add(run, link: true); run = new(); }
+                        bool cut = i < xs.Count && Math.Max(floor, tips[k][i] + allowance) < -previous - 1e-6;
+                        if (cut && from < 0) from = i;
+                        if (!cut && from >= 0) { if (i - from > 1) runs.Add((k, from, i - 1)); from = -1; }
                     }
-                    Add(run, link: true);
                 }
+                AddRuns(runs, floor, previous, surface: false);
                 previous = depth;
             }
         }

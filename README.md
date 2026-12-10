@@ -1,4 +1,4 @@
-# CNC Studio – källkod (senaste: 0.9.110)
+# CNC Studio – källkod (senaste: 0.9.111)
 
 ## 0.5.6 – CAM-kontroll av fastspänningar (XY)
 
@@ -265,6 +265,16 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
 **Tester:** 316 tester. Inte testad mot riktig maskin ännu.
 ### Release-bygge
 `powershell -ExecutionPolicy Bypass -File tools\publish.ps1` bygger en fristående `CNC Studio.exe` (ingen .NET-installation behövs) med `Installera.txt` till `<CNC Studio-mappen>\Programversioner\CNC Studio <version>`. CNC Studio-mappen är synkmappen (Arkiv → Synkmapp), annars Dokument\CNC Studio. En befintlig version skrivs aldrig över.
+
+## 0.9.111 – Mindre tomkörning i 3D-fräsningen
+
+- **3D-grovfräsningen gör klart ett område i taget.** Förut gick den rad för rad tvärs över hela modellen på varje nivå, även när bara kanterna var kvar att fräsa.
+- **Fräsen stannar nere mellan rader som ligger intill varandra** i stället för att lyfta och gå ned igen. Programmet håller reda på vilket material som är kvar, så att steget mellan raderna inte tar mer än en nivå.
+- **Finfräsningen med *Bara modellen*** går inte längre upp längs materialkanten utanför modellen, och tar också ett område i taget.
+- På en relief på 240 × 294 mm, 8 mm djup, gick den beräknade tiden för grovfräsningen från 92 till 58 minuter. Med *Bara modellen* gick grov- och finfräsningen tillsammans från 449 till 359 minuter.
+- Skapa ny G-code för att få de nya banorna.
+
+**Tester:** 850.
 
 ## 0.9.110 – 3D-fräs bara modellen
 
