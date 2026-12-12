@@ -147,6 +147,7 @@ public partial class MainWindow
         StatusText.Text = startIndex == 0 ? "Programmet körs." : $"Programmet körs från rad {startIndex + 1}.";
         var started = DateTime.Now;
         BeginHoldTracking();
+        _jobClock = NewJobClock(startIndex); _runStarted = started;
         var result = await runner.RunAsync(startIndex, preamble);
         var due = LogJob(started, result, runner.TotalLines, resumed: startIndex > 0);
         var wear = RecordToolWear(started);
@@ -216,7 +217,35 @@ public partial class MainWindow
         if (r.TotalLines == 0) return;
         JobProgressBar.Value = (double)r.AckedLines / r.TotalLines;
         JobProgressText.Text = $"Rad {r.AckedLines} av {r.TotalLines} ({100.0 * r.AckedLines / r.TotalLines:0} %)" +
+            (r.IsRunning ? TimeLeftText(r.AckedLines) : "") +
             (r.CurrentLine is { Length: > 0 } c ? $"\n{c.Trim()}" : "");
+    }
+
+    private JobClock? _jobClock;
+    private DateTime _runStarted;
+
+    /// <summary>The clock for the loaded program, run from <paramref name="startIndex"/>; null without a program path.</summary>
+    private JobClock? NewJobClock(int startIndex)
+    {
+        try
+        {
+            if (_jobLines is null || !HasJobPath) return null;
+            var m = _document.Machine;
+            double rapidXY = m.MaxRateX is double rx && m.MaxRateY is double ry ? Math.Min(rx, ry) : RunTimeEstimator.AssumedRapidXY;
+            var playback = new GCodePlayback(JobPath, rapidXY, m.MaxRateZ ?? RunTimeEstimator.AssumedRapidZ);
+            return new JobClock(playback, _jobLines.Count, startIndex, LearnedRunTime()?.Factor ?? 1);
+        }
+        catch (Exception ex) { App.LogError(ex); return null; }
+    }
+
+    /// <summary>" · ca 2 h 14 min kvar (klart ca 23:40)" while a program runs, or "".</summary>
+    private string TimeLeftText(int doneLines)
+    {
+        if (_jobClock is not { TotalSeconds: > 0 } clock) return "";
+        double held = _heldMinutes + (_holdSince is DateTime since ? (DateTime.Now - since).TotalMinutes : 0);
+        double left = clock.RemainingMinutes(doneLines, (DateTime.Now - _runStarted).TotalMinutes - held);
+        var done = DateTime.Now.AddMinutes(left);
+        return $" · ca {RunTimeEstimator.Format(left)} kvar (klart ca {done:HH:mm}" + (done.Date != DateTime.Today ? $" {done:d MMM}" : "") + ")";
     }
 
     private void PauseJob_Click(object sender, RoutedEventArgs e)
@@ -244,6 +273,7 @@ public partial class MainWindow
     private void UpdateJobStatus(GrblStatus s)
     {
         if (s.Overrides is { Length: > 0 } ov) FeedOvText.Text = $"{ov[0]:0} %";
+        ShowLiveFeed(s);
         ShowSpindleCoolant(s);
         bool hold = s.State == "Hold";
         PauseJobButton.Content = hold ? "▶ Fortsätt" : "❚❚ Paus";

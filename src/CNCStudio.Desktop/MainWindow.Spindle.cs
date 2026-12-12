@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -19,6 +20,22 @@ public partial class MainWindow
     private static Brush Frozen(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
 
     private bool SpindleByGrbl => _document.Machine.Spindle == SpindleControl.Grbl;
+
+    private double _feedOverride = 100;
+
+    /// <summary>The machine's feed and spindle speed now, under the position (from FS: in every status report).</summary>
+    private void ShowLiveFeed(GrblStatus s)
+    {
+        if (s.Overrides is { Length: > 0 } ov) _feedOverride = ov[0];
+        if (s.Feed is not double feed) return;
+        var inv = CultureInfo.InvariantCulture;
+        string Grouped(double v) => Math.Round(v).ToString("#,0", inv).Replace(",", "\u202F");
+        LiveFeedText.Text = feed > 0.5 ? $"{Grouped(feed)} mm/min" : "står still";
+        LiveFeedLabel.Text = Math.Abs(_feedOverride - 100) > 0.5 ? $"Matning ({_feedOverride:0} %)" : "Matning";
+        double rpm = s.SpindleSpeed ?? 0;
+        LiveSpindleLabel.Text = SpindleByGrbl ? "Spindel" : "Spindel (för hand)";
+        LiveSpindleText.Text = !_spindleOn && rpm < 0.5 ? "av" : rpm > 0.5 ? $"{Grouped(rpm)} v/min" : "på";
+    }
 
     private void ShowSpindleCoolant(GrblStatus s)
     {

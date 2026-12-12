@@ -3,7 +3,7 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="clr-namespace:CNCStudio.Desktop"
  xmlns:ad="https://github.com/Dirkster99/AvalonDock"
- Title="CNC Studio 0.9.112 – verktygslist" Width="1500" Height="930" MinWidth="1060" MinHeight="650"
+ Title="CNC Studio 0.9.113 – verktygslist" Width="1500" Height="930" MinWidth="1060" MinHeight="650"
  KeyDown="Window_KeyDown" PreviewKeyDown="Window_PreviewKeyDown" PreviewKeyUp="Window_PreviewKeyUp" Deactivated="Window_Deactivated" Loaded="Window_Loaded" Closing="MainWindow_Closing"
  Background="#17212C" Foreground="#E8F1FA">
  <Window.Resources>
@@ -709,6 +709,8 @@
                       ToolTip="Riktningen på banornas rader mot X-axeln: 0 = längs X, 45 = diagonalt, 90 = längs Y. 45° ger ofta jämnare yta på kanter som går längs X eller Y."/></StackPanel>
                 <CheckBox x:Name="CamModelOnly" Content="Bara modellen, inte hela rutan" Margin="4,10,4,0" Visibility="Collapsed" Checked="CamInput_Changed" Unchecked="CamInput_Changed"
                           ToolTip="Fräser modellen och en remsa runt dess ytterkant, lagom bred för fräsen. Resten av rutan lämnas orörd, vilket går fortare när modellen ändå ska skäras ut. Remsan går också utanför rutan där modellen når dess kant. Av: hela rutan fräses ned till modellens djup. Gäller modellens alla 3D-operationer."/>
+                <CheckBox x:Name="CamRestMachining" Content="Bara det den förra finfräsen inte kom åt (restfräsning)" Margin="4,6,4,0" Visibility="Collapsed" Checked="CamRestMachining_Changed" Unchecked="CamRestMachining_Changed"
+                          ToolTip="För en mindre fräs efter en finfräsning med en större på samma modell. CNC Studio räknar ut ytan den större fräsen lämnar och fräser bara där den inte kom ned – hörn, smala spår och fina detaljer. Djupa rester tas i steg om högst Djup per steg. Kräver en vanlig 3D-finfräsning med större fräs på samma modell."/>
                 <Grid x:Name="FaceSettingsPanel" Margin="0,6,0,0" Visibility="Collapsed">
                   <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
                   <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
@@ -813,6 +815,11 @@
               <Button Grid.Row="2" Grid.Column="2" Content="Z" Tag="Z" Click="GoTo_Click" local:Ui.Icon="&#xE768;" ToolTip="Gå till Z0 (Z lyfts först)"/>
             </Grid>
             </Border>
+            <Grid Margin="3,0,3,6" ToolTip="Vad maskinen gör just nu, från dess statusrapporter: matningen är farten längs banan (snabbförflyttningar räknas med), med matningsjusteringen i procent om den inte är 100 %. Spindelvarvet är det GRBL styr ut; med spindeln för hand (rubriken säger det) är det varvtalet programmet anger.">
+              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+              <StackPanel><TextBlock x:Name="LiveFeedLabel" Text="Matning" FontSize="10.5" Foreground="#8CA3BA"/><TextBlock x:Name="LiveFeedText" Text="–" FontSize="15" FontWeight="SemiBold" FontFamily="Consolas" Foreground="#D5E3F0"/></StackPanel>
+              <StackPanel Grid.Column="1"><TextBlock x:Name="LiveSpindleLabel" Text="Spindel" FontSize="10.5" Foreground="#8CA3BA"/><TextBlock x:Name="LiveSpindleText" Text="–" FontSize="15" FontWeight="SemiBold" FontFamily="Consolas" Foreground="#D5E3F0"/></StackPanel>
+            </Grid>
             <UniformGrid Columns="2">
               <DockPanel Margin="0">
                 <Button x:Name="ZeroXyMenuButton" DockPanel.Dock="Right" Content="▾" Click="ZeroXyMenu_Click" Background="#24618C" Padding="6,6" Margin="0,3,3,3"

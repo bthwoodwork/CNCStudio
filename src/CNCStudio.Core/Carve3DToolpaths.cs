@@ -25,9 +25,12 @@ public static class Carve3DToolpaths
     /// <summary>
     /// <see cref="CamOperation.ModelOnly"/>: how far outside the model's outline the material is cleared. The tool must fit
     /// between the model and the material left standing, as wide as it is at the model's base, with room for at least one row there.
+    /// Roughing clears one row more, so that finishing with the same tool and a finer stepover stays within it.
     /// </summary>
     public static double OutlineMargin(DesignShape shape, CamOperation op) =>
-        2 * Widest(op, shape.Model?.DepthMm ?? 0) + Step(op) + 2 * Heightmap.CellFor(shape);
+        2 * Widest(op, shape.Model?.DepthMm ?? 0) + (IsRough(op) ? 2 : 1) * Step(op) + 2 * Heightmap.CellFor(shape);
+
+    private static bool IsRough(CamOperation op) => op.Kind == CamOperationKind.Carve3DRough || (op.Kind == CamOperationKind.Carve3D && op.SecondToolEnabled);
 
     /// <summary>
     /// True when finishing meets only material the roughing has been over: both take the whole box, or both only the model
@@ -58,7 +61,7 @@ public static class Carve3DToolpaths
         double step = Step(op);
         double sample = Math.Max(map.Cell, 0.1);
 
-        // The tool's tip height at (x, y): the highest point under its end, lowered by the end's shape.
+        // The tool's tip height at (x, y) over a surface: the highest point under its end, lowered by the end's shape.
         // A tapered ball nose widens upwards: as far out as its cone reaches over the model's whole depth (and a little more).
         double outer = op.ToolKind == ToolKind.TaperedBallNose
             ? ToolShape.RadiusAt(op.ToolKind, r, op.ToolAngleDeg, model.DepthMm + allowance + 1)
@@ -73,18 +76,19 @@ public static class Carve3DToolpaths
                 double drop = ToolShape.Height(op.ToolKind, r, op.ToolAngleDeg, d);
                 if (double.IsFinite(drop)) kernel.Add((di, dj, drop));
             }
-        double Tip(double x, double y)
+        double TipOver(float[] surface, double x, double y)
         {
             int ci = (int)Math.Floor((x - map.X0) / map.Cell), cj = (int)Math.Floor((y - map.Y0) / map.Cell);
             double best = double.MinValue;
             foreach (var (di, dj, drop) in kernel)
             {
                 int i = ci + di, j = cj + dj;
-                double h = i < 0 || j < 0 || i >= map.Nx || j >= map.Ny ? 0 : map.Z[j * map.Nx + i];
+                double h = i < 0 || j < 0 || i >= map.Nx || j >= map.Ny ? 0 : surface[j * map.Nx + i];
                 if (h - drop > best) best = h - drop;
             }
             return Math.Min(best, 0);
         }
+        double Tip(double x, double y) => TipOver(map.Z, x, y);
 
         double x0 = shape.X - margin, x1 = shape.X + shape.Width + margin, y0 = shape.Y - margin, y1 = shape.Y + shape.Height + margin;
         // The rows' direction: (c, s) from X. The grid is in the turned frame – u along the rows, v across them – and covers
@@ -204,6 +208,7 @@ public static class Carve3DToolpaths
         // Roughing: the material left, cell by cell, so that a step between rows never meets more than one level of it
         // (between the rows' ends there are points left standing from the levels above).
         float[]? stock = null;
+        string restNote = "";
         void Cut(double x, double y, double z)
         {
             if (stock is null) return;
@@ -230,13 +235,14 @@ public static class Carve3DToolpaths
         // Runs (parts of rows) in an order that finishes one area before the next: always on to the nearest run left, from
         // whichever end is nearer. Next to each other they are joined along the surface, without lifting. Between areas the
         // tool crosses above the material as it was before this level, so the order does not matter for what it can meet.
-        void AddRuns(List<(int Row, int From, int To)> runs, double floor, double previous, bool surface)
+        void AddRuns(List<(int Row, int From, int To)> runs, double floor, double previous, bool surface, Func<double, double, double>? lowest = null, double[][]? rowLowest = null)
         {
             if (runs.Count == 0) return;
             double maxJoin = surface ? LiftWorthMm : 2 * op.ToolDiameter;
             double Dist((double X, double Y) a, (double X, double Y) b) => Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y));
             (double X, double Y) Grid(int row, int i) => At(xs[i], rows[row]);
-            double Z(double x, double y) => Math.Max(floor, Tip(x, y) + allowance);
+            // lowest: rest machining in steps – no deeper than this level under the larger tool's surface.
+            double Z(double x, double y) => Math.Max(Math.Max(floor, Tip(x, y) + allowance), lowest?.Invoke(x, y) ?? double.MinValue);
             (double X, double Y)? start = paths.Count > 0 ? (paths[^1][^1].X, paths[^1][^1].Y) : null;
 
             // Row by row as they come, every other row backwards; kept when the nearest-first order is no shorter.
@@ -299,7 +305,7 @@ public static class Carve3DToolpaths
             foreach (var (q, reversed) in Between(nearest) < Between(plain) ? nearest : plain)
             {
                 var run = new List<(double X, double Y, double Z)>();
-                for (int i = q.From; i <= q.To; i++) { var g = Grid(q.Row, i); run.Add((g.X, g.Y, Math.Max(floor, tips[q.Row][i] + allowance))); }
+                for (int i = q.From; i <= q.To; i++) { var g = Grid(q.Row, i); run.Add((g.X, g.Y, Math.Max(Math.Max(floor, tips[q.Row][i] + allowance), rowLowest?[q.Row][i] ?? double.MinValue))); }
                 if (reversed) run.Reverse();
                 if (pts.Count > 0)
                 {
@@ -328,7 +334,77 @@ public static class Carve3DToolpaths
         if (finish && op.Kind == CamOperationKind.Carve3DFinish) levels.Add(model.DepthMm);
         else { for (double d = op.DepthPerPass; d < model.DepthMm - 1e-9; d += op.DepthPerPass) levels.Add(d); levels.Add(model.DepthMm); }
 
-        if (finish && levels.Count == 1 && op.ModelOnly)
+        if (finish && levels.Count == 1 && op.Kind == CamOperationKind.Carve3DFinish && op.RestMachining)
+        {
+            // Only where the finishing before (a larger tool) left material: its surface, minus the model, is the rest.
+            var before = op.RestFrom ?? throw new ArgumentException("Restfräsningen behöver en finfräsning med en större fräs före sig på samma modell.");
+            var left = RestLeft(map, before, model.DepthMm);
+            // Rows go over every point within reach of the rest (the tool's widest at the rest's depth, plus a row).
+            int nx = map.Nx, ny = map.Ny;
+            var rest = new bool[nx * ny];
+            int restCells = 0;
+            // The larger tool's own scallops between its rows are not rest.
+            double br = before.Diameter / 2, scallopBefore = before.Kind == ToolKind.FlatEndMill ? 0 : br - Math.Sqrt(Math.Max(br * br - before.StepoverMm * before.StepoverMm / 4, 0));
+            double tolerance = Math.Max(RestToleranceMm, scallopBefore + 0.02);
+            for (int k = 0; k < rest.Length; k++) if (left[k] - map.Z[k] > tolerance) { rest[k] = true; restCells++; }
+            if (restCells == 0) throw new ArgumentException($"Den förra finfräsen (Ø {before.Diameter:0.##} mm) kommer åt hela ytan – restfräsningen har inget att fräsa.");
+            // The rest is where the larger tool's end did not fit: corners and grooves the finer end reaches with its tip.
+            int grow = (int)Math.Ceiling((r + step + map.Cell) / map.Cell);
+            var near = Grow(rest, nx, ny, grow);
+            bool Near(double x, double y)
+            {
+                int i = (int)Math.Floor((x - map.X0) / map.Cell), j = (int)Math.Floor((y - map.Y0) / map.Cell);
+                return i >= 0 && j >= 0 && i < nx && j < ny && near[j * nx + i];
+            }
+            int ride = (int)(RestRideMm / sample);
+            if (linksPossible) BoundFor(0);
+            // Deep rest (a groove the larger end could not get into) is taken in steps of the depth per pass, each over only
+            // what is still there: never more than one step under what the step before (or the larger tool) left.
+            double perPass = Math.Max(0.1, op.DepthPerPass);
+            var above = rows.Select(v => xs.Select(u => { var q = At(u, v); return TipOver(left, q.X, q.Y); }).ToArray()).ToArray();
+            double deepest = 0;
+            for (int k = 0; k < rows.Count; k++) for (int i = 0; i < xs.Count; i++) deepest = Math.Max(deepest, above[k][i] - tips[k][i]);
+            int steps = Math.Max(1, (int)Math.Ceiling(deepest / perPass - 1e-9));
+            for (int p = 1; p < steps; p++)
+            {
+                double down = p * perPass;
+                var level = above.Select((row, k) => row.Select((a, i) => Math.Max(tips[k][i], a - down)).ToArray()).ToArray();
+                var stepRuns = new List<(int Row, int From, int To)>();
+                for (int k = 0; k < rows.Count; k++)
+                {
+                    int from = -1, last = -1;
+                    for (int i = 0; i < xs.Count; i++)
+                    {
+                        // Only where this step takes something: below what the step before left.
+                        if (level[k][i] >= Math.Max(tips[k][i], above[k][i] - (down - perPass)) - SurfaceEps || tips[k][i] >= -SurfaceEps) continue;
+                        if (from >= 0 && i - last > ride) { if (last > from) stepRuns.Add((k, from, last)); from = -1; }
+                        if (from < 0) from = i;
+                        last = i;
+                    }
+                    if (from >= 0 && last > from) stepRuns.Add((k, from, last));
+                }
+                AddRuns(stepRuns, -model.DepthMm, 0, surface: true, (x, y) => TipOver(left, x, y) - down, level);
+            }
+            var runs = new List<(int Row, int From, int To)>();
+            for (int k = 0; k < rows.Count; k++)
+            {
+                int from = -1, last = -1;
+                for (int i = 0; i < xs.Count; i++)
+                {
+                    if (tips[k][i] >= -SurfaceEps) continue;
+                    var q = At(xs[i], rows[k]);
+                    if (!Near(q.X, q.Y)) continue;
+                    if (from >= 0 && i - last > ride) { runs.Add((k, from, last)); from = -1; }
+                    if (from < 0) from = i;
+                    last = i;
+                }
+                if (from >= 0) runs.Add((k, from, last));
+            }
+            AddRuns(runs, -model.DepthMm, 0, surface: true);
+            restNote = $" Restfräsning efter Ø {before.Diameter:0.##} mm: {100.0 * restCells / rest.Length:0.#} % av ytan har mer än {tolerance:0.##} mm kvar" +
+                       (steps > 1 ? $", som mest {deepest:0.#} mm – tas i {steps} steg à högst {perPass:0.##} mm." : ".");
+        }
+        else if (finish && levels.Count == 1 && op.ModelOnly)
         {
             // Only the model and as far out as the tool needs to reach down beside it – not up the material left standing.
             var area = ModelOutline.Grown(shape, Widest(op, model.DepthMm) + step + map.Cell)
@@ -440,7 +516,88 @@ public static class Carve3DToolpaths
         string warn = rough
             ? $"Grovfräsning lämnar {allowance:0.##} mm till finfräsningen."
             : finish && !ball ? "Rak fräs för finfräsning ger trappsteg i sluttningar – en kulfräs ger jämnare yta." : "";
+        warn = (warn + restNote).Trim();
         return new ContourPreview(paths[0], levels, warn) { Centerlines = paths, PathZ = zs, Is3D = true, LinkStockTop = links };
+    }
+
+    /// <summary>Rest machining cuts where the finishing before it left more than this above the model (mm).</summary>
+    public const double RestToleranceMm = 0.05;
+    /// <summary>Rest machining: gaps shorter than this along a row are ridden over at the surface instead of lifted (mm).</summary>
+    private const double RestRideMm = 4;
+
+    /// <summary>
+    /// The surface the finishing tool <paramref name="before"/> leaves on <paramref name="map"/>: per cell, the lowest the tool's end
+    /// reaches there from any position it takes (it follows the model from above). Never below the model; where its end does not
+    /// fit, higher – that is the rest. The scallops between its rows are not in it (the caller allows for them).
+    /// </summary>
+    public static float[] RestLeft(Heightmap map, RestTool before, double depth)
+    {
+        int nx = map.Nx, ny = map.Ny;
+        double r = before.Diameter / 2;
+        double outer = before.Kind == ToolKind.TaperedBallNose ? ToolShape.RadiusAt(before.Kind, r, before.AngleDeg, depth + 1) : r;
+        int reach = (int)Math.Ceiling(outer / map.Cell);
+        var kernel = new List<(int Di, int Dj, float Drop)>();
+        for (int dj = -reach; dj <= reach; dj++)
+            for (int di = -reach; di <= reach; di++)
+            {
+                double d = Math.Sqrt(di * di + dj * dj) * map.Cell;
+                if (d > outer + 1e-9) continue;
+                double drop = ToolShape.Height(before.Kind, r, before.AngleDeg, d);
+                if (double.IsFinite(drop)) kernel.Add((di, dj, (float)drop));
+            }
+        float H(int i, int j) => i < 0 || j < 0 || i >= nx || j >= ny ? 0 : map.Z[j * nx + i];
+        // The tool's tip over each cell: as low as the model lets it.
+        var tip = new float[nx * ny];
+        System.Threading.Tasks.Parallel.For(0, ny, j =>
+        {
+            for (int i = 0; i < nx; i++)
+            {
+                float best = float.MinValue;
+                foreach (var (di, dj, drop) in kernel) { float h = H(i + di, j + dj) - drop; if (h > best) best = h; }
+                tip[j * nx + i] = Math.Min(best, 0);
+            }
+        });
+        // What its end sweeps: the lowest of the end's surface over every tip position that covers the cell.
+        var left = new float[nx * ny];
+        System.Threading.Tasks.Parallel.For(0, ny, j =>
+        {
+            for (int i = 0; i < nx; i++)
+            {
+                float best = float.MaxValue;
+                foreach (var (di, dj, drop) in kernel)
+                {
+                    int a = i + di, b = j + dj;
+                    if (a < 0 || b < 0 || a >= nx || b >= ny) continue;
+                    float h = tip[b * nx + a] + drop;
+                    if (h < best) best = h;
+                }
+                left[j * nx + i] = Math.Max(best == float.MaxValue ? 0 : best, map.Z[j * nx + i]);
+            }
+        });
+        return left;
+    }
+
+    /// <summary>The cells within <paramref name="cells"/> of a set cell along both axes (a square around each).</summary>
+    private static bool[] Grow(bool[] set, int nx, int ny, int cells)
+    {
+        // Separable square dilation: along rows, then along columns.
+        var rowsDone = new bool[set.Length];
+        for (int j = 0; j < ny; j++)
+        {
+            int lastSet = int.MinValue / 2;
+            for (int i = 0; i < nx; i++) { if (set[j * nx + i]) lastSet = i; if (i - lastSet <= cells) rowsDone[j * nx + i] = true; }
+            lastSet = int.MaxValue / 2;
+            for (int i = nx - 1; i >= 0; i--) { if (set[j * nx + i]) lastSet = i; if (lastSet - i <= cells) rowsDone[j * nx + i] = true; }
+        }
+        var result = new bool[set.Length];
+        for (int i = 0; i < nx; i++)
+        {
+            int lastSet = int.MinValue / 2;
+            for (int j = 0; j < ny; j++) { if (rowsDone[j * nx + i]) lastSet = j; if (j - lastSet <= cells) result[j * nx + i] = true; }
+            lastSet = int.MaxValue / 2;
+            for (int j = ny - 1; j >= 0; j--) { if (rowsDone[j * nx + i]) lastSet = j; if (lastSet - j <= cells) result[j * nx + i] = true; }
+        }
+        return result;
     }
 
     /// <summary>Removes points on a straight 3D line (within 0.01 mm), keeping every corner of the surface.</summary>

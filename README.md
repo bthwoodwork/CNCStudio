@@ -1,4 +1,4 @@
-# CNC Studio – källkod (senaste: 0.9.112)
+# CNC Studio – källkod (senaste: 0.9.113)
 
 ## 0.5.6 – CAM-kontroll av fastspänningar (XY)
 
@@ -265,6 +265,16 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
 **Tester:** 316 tester. Inte testad mot riktig maskin ännu.
 ### Release-bygge
 `powershell -ExecutionPolicy Bypass -File tools\publish.ps1` bygger en fristående `CNC Studio.exe` (ingen .NET-installation behövs) med `Installera.txt` till `<CNC Studio-mappen>\Programversioner\CNC Studio <version>`. CNC Studio-mappen är synkmappen (Arkiv → Synkmapp), annars Dokument\CNC Studio. En befintlig version skrivs aldrig över.
+
+## 0.9.113 – Matning, spindelvarv, tid kvar och restfräsning
+
+- **Maskinstyrningen visar maskinens matning och spindelvarv just nu**, under positionen. Värdena kommer från GRBL:s statusrapporter (FS:). Matningsjusteringen står inom parentes i rubriken när den inte är 100 %. Med spindeln för hand står det i rubriken, och varvtalet är det programmet anger.
+- **Körning visar ungefär hur lång tid som är kvar och när programmet blir klart**, inte bara raden och procenten. Tiden räknas från programmets egen uppskattning per rad (`JobClock`). I början rättas den med vad maskinen brukar ta, och sedan alltmer med körningens egen takt, så att matningsjustering och accelerationer kommer med. Pauser räknas inte. Starta från rad räknar takten från startraden.
+- **Restfräsning i 3D.** En 3D-finfräsning kan få valet *Bara det den förra finfräsen inte kom åt (restfräsning)*. Då räknar CNC Studio ut ytan som den närmast större finfräsen på samma modell lämnar (`Carve3DToolpaths.RestLeft`) och fräser bara där mer än 0,05 mm står kvar, eller mer än den större fräsens egna kammar mellan raderna. Det handlar om hörn, smala spår, fina detaljer och foten av branta väggar. Djupa rester tas i steg om högst *Djup per steg i djupa rester*. Varje steg går bara där det finns något att ta och aldrig mer än ett steg under det förra. Ett upplägg som 6 mm kulfräs för grovfräsning och första finfräsning, och sedan konisk 0,8 mm kulfräs som restfräsning, blir två program. På Zelda-reliefen tog restfräsningen med 0,8 mm 180 minuter mot 360 för en hel finfräsning med den, och den tog de upp till 7 mm djupa resterna i 1 mm-steg i stället för i ett svep.
+- Restfräsning utan en större finfräsning före sig på samma modell stoppas med en kritisk anmärkning. Steg djupare än dubbla fräsdiametern ger en varning.
+- Grovfräsning med *Bara modellen* rensar en rad till runt modellen, så att en finfräsning med samma fräs och tätare stegning ryms inom den.
+
+**Tester:** 865.
 
 ## 0.9.112 – Smala detaljer syns i 3D-vyn
 

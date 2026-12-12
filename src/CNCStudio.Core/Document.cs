@@ -170,6 +170,14 @@ public sealed class CamOperation
     /// also where that goes past the box. False: the whole box and nothing outside it. The same for all of a model's 3D operations.
     /// </summary>
     public bool ModelOnly { get; set; }
+    /// <summary>
+    /// 3D finishing: only where the finishing before it on the same model (a larger tool) could not reach – rest machining
+    /// with a finer tool. The tool it follows is found when toolpaths are made (<see cref="RestFrom"/>).
+    /// </summary>
+    public bool RestMachining { get; set; }
+    /// <summary>Set while toolpaths are made: the tool of the finishing this rest machining follows. Never saved.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public RestTool? RestFrom { get; set; }
 
     /// <summary>Set while toolpaths are made: the operation this one builds on (the larger pocket cutter, the V-carving). Never saved.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -191,6 +199,12 @@ public sealed class CamOperation
         copy.ManualTabs = ManualTabs?.Select(t => new TabPoint(t.X, t.Y)).ToList();
         return copy;
     }
+}
+
+/// <summary>The tool a rest machining follows: what it could not reach is what is left to cut.</summary>
+public sealed record RestTool(ToolKind Kind, double Diameter, double AngleDeg, double StepoverMm)
+{
+    public static RestTool Of(CamOperation op) => new(op.ToolKind, op.ToolDiameter, op.ToolAngleDeg, Math.Max(op.ToolDiameter * op.StepoverPercent / 100, 0.05));
 }
 
 public static class CamValidation

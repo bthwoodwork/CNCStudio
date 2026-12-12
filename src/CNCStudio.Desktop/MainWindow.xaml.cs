@@ -1640,11 +1640,20 @@ public partial class MainWindow : Window
             CamFaceCenterReachesLimits.IsChecked = operation?.FaceCenterReachesLimits == true;
             CamDogbones.IsChecked = operation?.Dogbones == true;
             CamModelOnly.IsChecked = operation?.ModelOnly == true;
+            CamRestMachining.IsChecked = operation?.RestMachining == true;
             CamPlungeMode.SelectedIndex = (int)(operation?.Plunge ?? defaults.Plunge);
             CamRampAngle.Text = F(operation?.RampAngleDeg ?? defaults.RampAngleDeg);
             CamRampFeed.Text = F(operation?.RampFeedPercent ?? defaults.RampFeedPercent);
             CamDirectionPicker.SelectedIndex = (int)(operation?.Direction ?? defaults.Direction);
             SelectTool(operation?.ToolName);
+    }
+
+    /// <summary>Rest machining on: deep rest is taken in steps, so a depth per pass that is the whole depth becomes 1 mm.</summary>
+    private void CamRestMachining_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_loadingCam && CamRestMachining.IsChecked == true && Parse(CamPass, out var pass) && Parse(CamDepth, out var depth) && pass >= Math.Min(depth, 2) - 1e-9)
+            CamPass.Text = F(1);
+        CamInput_Changed(sender, e);
     }
 
     private void CamInput_Changed(object sender, RoutedEventArgs e)
@@ -1678,7 +1687,11 @@ public partial class MainWindow : Window
             CamDepth.IsEnabled = FixedDepth((CamOperationKind)Math.Max(0, CamKind.SelectedIndex)) is null;
             if (FixedDepth((CamOperationKind)Math.Max(0, CamKind.SelectedIndex)) is double fixedDepth && CamDepth.Text != F(fixedDepth)) CamDepth.Text = F(fixedDepth);
         }
-        if (CamPassPanel is not null) CamPassPanel.Visibility = finish ? Visibility.Collapsed : Visibility.Visible;   // one pass over the surface
+        // Finishing is one pass over the surface – except rest machining, which takes deep rest in steps.
+        bool restMachining = finish && CamRestMachining?.IsChecked == true;
+        if (CamRestMachining is not null) CamRestMachining.Visibility = finish ? Visibility.Visible : Visibility.Collapsed;
+        if (CamPassPanel is not null) CamPassPanel.Visibility = finish && !restMachining ? Visibility.Collapsed : Visibility.Visible;
+        if (CamPassLabel is not null) CamPassLabel.Text = restMachining ? "Djup per steg i djupa rester (mm)" : "Djup per pass (mm)";
         if (CamFinishStepoverPanel is not null) CamFinishStepoverPanel.Visibility = finish ? Visibility.Visible : Visibility.Collapsed;
         if (CamRoughAllowancePanel is not null) CamRoughAllowancePanel.Visibility = rough ? Visibility.Visible : Visibility.Collapsed;
         if (CamKindHint is not null)
@@ -1814,6 +1827,7 @@ public partial class MainWindow : Window
             ToolAngleDeg = fromLibrary && tool!.Kind == ToolKind.TaperedBallNose ? tool.AngleDeg : kept is { ToolKind: ToolKind.TaperedBallNose } ? kept.ToolAngleDeg : vAngle,
             InlayStartDepthMm = inlayStart, InlayClearanceMm = inlayClearance,
             RoughAllowanceMm = roughAllowance, ModelOnly = carve3d && CamModelOnly?.IsChecked == true,
+            RestMachining = kind == CamOperationKind.Carve3DFinish && CamRestMachining?.IsChecked == true,
             Plunge = plungeMode, RampAngleDeg = rampAngle, RampFeedPercent = rampFeed,
             FaceOverhangMm = CamFaceOverhang is not null && Parse(CamFaceOverhang, out var overhang) ? overhang : defaults.FaceOverhangMm,
             FaceAlongY = CamFaceDirection?.SelectedIndex == 1,
@@ -1858,7 +1872,8 @@ public partial class MainWindow : Window
         }
         if (error is null && op.Kind == CamOperationKind.Carve3DFinish && _selected?.Model is not null)
         {
-            CamSummary.Text = $"3D-finfräsning · {ToolText(op.ToolKind, op.ToolDiameter, op.ToolAngleDeg)} · följer ytan ned till {F(op.TotalDepth)} mm · rader med {F(Math.Round(op.ToolDiameter * op.StepoverPercent / 100, 3))} mm stegning" + (op.ModelOnly ? " · bara modellen" : "");
+            CamSummary.Text = $"3D-finfräsning · {ToolText(op.ToolKind, op.ToolDiameter, op.ToolAngleDeg)} · följer ytan ned till {F(op.TotalDepth)} mm · rader med {F(Math.Round(op.ToolDiameter * op.StepoverPercent / 100, 3))} mm stegning" + (op.ModelOnly ? " · bara modellen" : "") +
+                (op.RestMachining ? $" · restfräsning: bara där den större finfräsen inte kom åt, djupa rester i steg om högst {F(op.DepthPerPass)} mm" : "");
             return;
         }
         if (error is null && op.Kind is CamOperationKind.Carve3D or CamOperationKind.Carve3DRough or CamOperationKind.Carve3DFinish)

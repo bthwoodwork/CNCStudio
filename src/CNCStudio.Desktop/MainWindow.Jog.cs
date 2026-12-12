@@ -30,7 +30,7 @@ public partial class MainWindow
         MachineControls.IsEnabled = connected;
         MachineControlsHint.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
         if (!connected) _tableZReference = null;
-        if (!connected) { DroX.Text = DroY.Text = DroZ.Text = "–"; MposX.Text = MposY.Text = MposZ.Text = ""; JogStatusText.Text = ""; }
+        if (!connected) { DroX.Text = DroY.Text = DroZ.Text = "–"; MposX.Text = MposY.Text = MposZ.Text = ""; JogStatusText.Text = ""; LiveFeedText.Text = LiveSpindleText.Text = "–"; }
     }
 
     /// <summary>Called for every status report: work coordinates large, machine coordinates small.</summary>

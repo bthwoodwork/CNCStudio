@@ -185,7 +185,10 @@ public sealed class CamPlanner
                 geometryKeys[s.Id] = GeometryKey(s);
         // Material or fixtures outside the work area: no toolpath is computed until it is fixed.
         var placement = MachineSetupValidation.PlacementProblem(document);
-        foreach (var op in CamSecondPass.Expand(document.CamOperations))
+        var expanded = CamSecondPass.Expand(document.CamOperations).ToList();
+        foreach (var op in expanded)
+            if (op.Kind == CamOperationKind.Carve3DFinish && op.RestMachining) op.RestFrom = RestSource(op, expanded) is { } src ? RestTool.Of(src) : null;
+        foreach (var op in expanded)
         {
             live.Add(op.Id);
             var shape = document.Shapes.FirstOrDefault(s => s.Id == op.ShapeId);
@@ -231,6 +234,18 @@ public sealed class CamPlanner
                 findings.Add(new CamFinding(CamSeverity.Critical, "FinishOutsideRoughing", roughing.Any(r => r.Operation.ModelOnly == op.ModelOnly)
                     ? "Finfräsen är för grov för det grovfräsningen rensar runt modellen. Välj en mindre finfräs eller en större grovfräs, eller kryssa ur Bara modellen."
                     : "Finfräsningen går utanför det grovfräsningen rensar. Välj samma för Bara modellen i båda operationerna.", shape.Id));
+            if (op.Kind == CamOperationKind.Carve3DFinish && op.RestMachining && op.RestFrom is null)
+            {
+                findings.Add(new CamFinding(CamSeverity.Critical, "RestWithoutFinish",
+                    "Restfräsningen behöver en finfräsning med en större fräs före sig på samma modell – det är den förra fräsens yta den fräser efter. " +
+                    "Lägg till den, eller kryssa ur Bara det den förra finfräsen inte kom åt. Ingen verktygsbana beräknas.", shape.Id));
+                results.Add(new CamOperationResult(op, shape, null, findings));
+                continue;
+            }
+            if (op.Kind == CamOperationKind.Carve3DFinish && op.RestMachining && op.DepthPerPass > 2 * op.ToolDiameter + 1e-9)
+                findings.Add(new CamFinding(CamSeverity.Warning, "RestDeepSteps",
+                    $"Restfräsningen tar djupa rester i steg om {op.DepthPerPass:0.##} mm – mer än dubbla fräsdiametern (Ø {op.ToolDiameter:0.##} mm). " +
+                    "En tunn fräs mår bättre av grundare steg; sänk Djup per steg i djupa rester.", shape.Id));
             bool mayCompute = computeAll || IsCheap(shape) || (computeShapes?.Contains(shape.Id) ?? false);
             var entry = GetOrGenerate(shape, op, document.MaterialThickness, mayCompute);
             if (entry is null)
@@ -410,6 +425,15 @@ public sealed class CamPlanner
     /// Everything that affects the toolpath's shape, and nothing else. Position (X/Y) is
     /// deliberately excluded: a pure move translates the cached path instead.
     /// </summary>
+    /// <summary>
+    /// The finishing a rest machining follows: among the model's other 3D finishings (not rest machining themselves) with a
+    /// larger tool, the one with the smallest – the finest surface before this one.
+    /// </summary>
+    public static CamOperation? RestSource(CamOperation rest, IEnumerable<CamOperation> operations) =>
+        operations.Where(o => o.ShapeId == rest.ShapeId && o.Id != rest.Id && o.Kind == CamOperationKind.Carve3DFinish && !o.RestMachining &&
+                              o.ToolDiameter > rest.ToolDiameter + 1e-9)
+            .OrderBy(o => o.ToolDiameter).FirstOrDefault();
+
     public static string Fingerprint(DesignShape shape, CamOperation op, double thickness)
     {
         return string.Join("|", shape.Kind, R(shape.Width), R(shape.Height),
@@ -418,6 +442,7 @@ public sealed class CamPlanner
             op.TabCount, R(op.TabWidth), R(op.TabHeight), R(op.StepoverPercent), op.Direction, op.Dogbones, R(op.ChamferWidthMm), R(op.OnionSkinMm), R(thickness),
             op.SecondToolEnabled, R(op.SecondToolDiameter), op.SecondToolKind, R(op.SecondToolAngleDeg), op.SecondStepoverMm is double ss ? R(ss) : "",
             R(op.RasterAngleDeg), R(op.RoughAllowanceMm), op.ModelOnly, R(op.FaceOverhangMm), op.FaceAlongY,
+            op.RestMachining && op.Kind == CamOperationKind.Carve3DFinish ? "rest:" + (op.RestFrom is { } rf ? $"{rf.Kind}/{R(rf.Diameter)}/{R(rf.AngleDeg)}/{R(rf.StepoverMm)}" : "none") : "",
             shape.Model is { } model ? model.Hash + "/" + R(model.DepthMm) + "/" + model.Quarter : "",
             op.Parent is null ? "" : "parent:" + Fingerprint(shape, op.Parent, thickness));
     }
