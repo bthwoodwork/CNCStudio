@@ -1,4 +1,4 @@
-# CNC Studio – källkod (senaste: 0.9.114)
+# CNC Studio – källkod (senaste: 0.9.115)
 
 ## 0.5.6 – CAM-kontroll av fastspänningar (XY)
 
@@ -265,6 +265,12 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
 **Tester:** 316 tester. Inte testad mot riktig maskin ännu.
 ### Release-bygge
 `powershell -ExecutionPolicy Bypass -File tools\publish.ps1` bygger en fristående `CNC Studio.exe` (ingen .NET-installation behövs) med `Installera.txt` till `<CNC Studio-mappen>\Programversioner\CNC Studio <version>`. CNC Studio-mappen är synkmappen (Arkiv → Synkmapp), annars Dokument\CNC Studio. En befintlig version skrivs aldrig över.
+
+## 0.9.115 – Snabba knappar med stora program laddade
+
+- **Banan ritas förenklad** (`PathDisplay.Simplify`). Maskinvyn och 3D-vyn ritade varje rörelse i det laddade programmet som en egen linje. Zelda-reliefens finfräsning med 0,8 mm har 481 000 rörelser. Bilden ritades om när fräsens markör flyttades och vid zoom, och knapparna svarade segt så länge programmet var laddat. Nu slås rörelser som ligger på linje ihop: inom 0,05 mm sett uppifrån och inom 0,2 mm i 3D. Programmet ritas med 5 100 linjer i maskinvyn och 128 000 i 3D. Förenklingen görs en gång per program och tar under 0,1 s. Gränsen mellan kört och kvar hamnar fortfarande där fräsen är.
+
+**Tester:** 869.
 
 ## 0.9.114 – Synkmappen på rätt nivå och säkrare projektlista
 

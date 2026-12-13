@@ -68,34 +68,74 @@ public partial class MainWindow
         return new Point(dx + _document.Stock.X, dy + _document.Stock.Y);
     }
 
+    // The path drawn with fewer corners (PathDisplay): a 3D finishing program has hundreds of thousands of moves, and
+    // drawing each one made the window slow to answer buttons while the program was loaded. Made once per program.
+    // From above 0.05 mm is far below a pixel; in 3D the rows follow the relief, and 0.2 mm keeps its shape with a quarter of the lines.
+    private const double DisplayTolerance = 0.05, DisplayTolerance3D = 0.2;
+    private IReadOnlyList<ProgramMove>? _displayFor;
+    private List<DisplayPolyline>? _display2D, _display3D;
+
+    private List<DisplayPolyline> Display(bool withZ)
+    {
+        var path = JobPath;
+        if (!ReferenceEquals(_displayFor, path)) { _displayFor = path; _display2D = null; _display3D = null; }
+        return withZ ? _display3D ??= PathDisplay.Simplify(path, DisplayTolerance3D, true)
+                     : _display2D ??= PathDisplay.Simplify(path, DisplayTolerance, false);
+    }
+
+    /// <summary>Where the tool is on the path (work coordinates): on move <see cref="_jobPathIndex"/>, part <see cref="_jobPathFraction"/>.</summary>
+    private (double X, double Y, double Z)? JobPathPoint()
+    {
+        var path = JobPath;
+        if (_jobPathIndex >= path.Count) return null;
+        var m = path[_jobPathIndex]; double f = _jobPathFraction;
+        return (m.X0 + (m.X1 - m.X0) * f, m.Y0 + (m.Y1 - m.Y0) * f, m.Z0 + (m.Z1 - m.Z0) * f);
+    }
+
     private void UpdateJobPathGeometry()
     {
         if (_jobDonePath is null || _jobTodoPath is null || _jobRapidPath is null) return;
-        var path = JobPath;
         var done = new StreamGeometry(); var todo = new StreamGeometry(); var rapid = new StreamGeometry();
+        var at = JobPathPoint();
+        Point? split = at is { } p ? WorkToMachineView(p.X, p.Y) : null;
         using (var d = done.Open())
         using (var t = todo.Open())
         using (var r = rapid.Open())
         {
-            for (int i = 0; i < path.Count; i++)
+            foreach (var line in Display(withZ: false))
             {
-                var s = path[i];
-                var a = WorkToMachineView(s.X0, s.Y0); var b = WorkToMachineView(s.X1, s.Y1);
-                if ((a - b).Length < 1e-9) continue;               // a plunge or lift: nothing to draw in XY
-                if (s.Rapid) { r.BeginFigure(a, false, false); r.LineTo(b, true, false); continue; }
-                if (i < _jobPathIndex) { d.BeginFigure(a, false, false); d.LineTo(b, true, false); }
-                else if (i == _jobPathIndex && _jobPathFraction > 0)
-                {
-                    var m = a + (b - a) * _jobPathFraction;
-                    d.BeginFigure(a, false, false); d.LineTo(m, true, false);
-                    t.BeginFigure(m, false, false); t.LineTo(b, true, false);
-                }
-                else { t.BeginFigure(a, false, false); t.LineTo(b, true, false); }
+                var pts = line.Points;
+                if (line.Rapid) { Figure(r, pts, 0, pts.Count, null, null); continue; }
+                // Corners with at most _jobPathIndex moves before them have run; the tool is between the last of those and the next.
+                int k = SplitAt(pts, _jobPathIndex);
+                if (k >= pts.Count || split is null) Figure(d, pts, 0, pts.Count, null, null);
+                else if (k == 0) Figure(t, pts, 0, pts.Count, null, null);
+                else { Figure(d, pts, 0, k, null, split); Figure(t, pts, k, pts.Count, split, null); }
             }
         }
         done.Freeze(); todo.Freeze(); rapid.Freeze();
         _jobDonePath.Data = done; _jobTodoPath.Data = todo; _jobRapidPath.Data = rapid;
         Update3DJob();
+    }
+
+    /// <summary>The first corner with more than <paramref name="movesDone"/> moves before it (binary search: the counts rise).</summary>
+    private static int SplitAt(List<DisplayVertex> pts, int movesDone)
+    {
+        int lo = 0, hi = pts.Count;
+        while (lo < hi) { int mid = (lo + hi) / 2; if (pts[mid].Moves <= movesDone) lo = mid + 1; else hi = mid; }
+        return lo;
+    }
+
+    private void Figure(StreamGeometryContext g, List<DisplayVertex> pts, int from, int to, Point? first, Point? last)
+    {
+        var list = new List<Point>(to - from + 2);
+        if (first is { } f) list.Add(f);
+        for (int i = from; i < to; i++) list.Add(WorkToMachineView(pts[i].X, pts[i].Y));
+        if (last is { } l) list.Add(l);
+        if (list.Count < 2) return;
+        g.BeginFigure(list[0], false, false);
+        list.RemoveAt(0);
+        g.PolyLineTo(list, true, false);
     }
 
     /// <summary>The tool tip in work coordinates from the last status report during a run.</summary>
@@ -106,7 +146,7 @@ public partial class MainWindow
     {
         if (!_show3D || View3DPanel is null) return;
         if (!HasJobPath) { View3DPanel.ClearJob(); View3DPanel.ShowLiveStock(null, false); _liveStock = null; return; }
-        View3DPanel.ShowJob(JobPath, _jobPathIndex, _jobPathFraction, WorkTo3D, _jobToolWork);
+        View3DPanel.ShowJob(Display(withZ: true), _jobPathIndex, JobPathPoint(), WorkTo3D, _jobToolWork);
         UpdateLiveStock();
     }
 

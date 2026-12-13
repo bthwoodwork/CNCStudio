@@ -222,23 +222,27 @@ public partial class View3DPanel : UserControl
     /// one up to <paramref name="fraction"/>) have run. <paramref name="toView"/> maps work X/Y to the view.
     /// Rapids are left to the rapids layer. <paramref name="tool"/> is the tool tip in work coordinates.
     /// </summary>
-    public void ShowJob(IReadOnlyList<CNCStudio.Core.GCode.ProgramMove> moves, int index, double fraction,
+    /// <summary>
+    /// The loaded program's cutting path, simplified for drawing (<paramref name="lines"/>): the part with at most
+    /// <paramref name="movesDone"/> moves before it as run, split at <paramref name="at"/> (where the tool is on the path).
+    /// </summary>
+    public void ShowJob(IReadOnlyList<CNCStudio.Core.GCode.DisplayPolyline> lines, int movesDone, (double X, double Y, double Z)? at,
         Func<double, double, Point> toView, double[]? tool)
     {
         var done = new List<(Point3D, Point3D)>(); var todo = new List<(Point3D, Point3D)>();
         Point3D P(double x, double y, double z) { var p = toView(x, y); return new Point3D(p.X, p.Y, z); }
-        for (int i = 0; i < moves.Count; i++)
+        Point3D? split = at is { } s ? P(s.X, s.Y, s.Z) : null;
+        foreach (var line in lines)
         {
-            var m = moves[i];
-            if (m.Rapid) continue;
-            var a = P(m.X0, m.Y0, m.Z0); var b = P(m.X1, m.Y1, m.Z1);
-            if (i < index) done.Add((a, b));
-            else if (i == index && fraction > 0)
+            if (line.Rapid) continue;
+            var pts = line.Points;
+            for (int i = 1; i < pts.Count; i++)
             {
-                var c = a + (b - a) * fraction;
-                done.Add((a, c)); todo.Add((c, b));
+                var a = P(pts[i - 1].X, pts[i - 1].Y, pts[i - 1].Z); var b = P(pts[i].X, pts[i].Y, pts[i].Z);
+                if (pts[i].Moves <= movesDone || split is null) done.Add((a, b));
+                else if (pts[i - 1].Moves > movesDone) todo.Add((a, b));
+                else { done.Add((a, split.Value)); todo.Add((split.Value, b)); }
             }
-            else todo.Add((a, b));
         }
         _jobDone.Geometry = LineGeometry(done); _jobTodo.Geometry = LineGeometry(todo);
         _jobTool.Geometry = LineGeometry(tool is { Length: >= 3 } t
