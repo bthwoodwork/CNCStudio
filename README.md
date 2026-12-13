@@ -1,4 +1,4 @@
-# CNC Studio – källkod (senaste: 0.9.113)
+# CNC Studio – källkod (senaste: 0.9.114)
 
 ## 0.5.6 – CAM-kontroll av fastspänningar (XY)
 
@@ -265,6 +265,13 @@ Byggd i Windows (0 fel, 0 varningar), kontrollerad med skärmbilder. Användaren
 **Tester:** 316 tester. Inte testad mot riktig maskin ännu.
 ### Release-bygge
 `powershell -ExecutionPolicy Bypass -File tools\publish.ps1` bygger en fristående `CNC Studio.exe` (ingen .NET-installation behövs) med `Installera.txt` till `<CNC Studio-mappen>\Programversioner\CNC Studio <version>`. CNC Studio-mappen är synkmappen (Arkiv → Synkmapp), annars Dokument\CNC Studio. En befintlig version skrivs aldrig över.
+
+## 0.9.114 – Synkmappen på rätt nivå och säkrare projektlista
+
+- **Synkmapp vald för djupt.** En dator hade `CNCStudio\Inställningar` som synkmapp. Då fick den egna Projekt, Verktyg, Material och maskiner där inne, skilda från dem de andra datorerna delar, och startskärmens lista var tom. Väljer man en sådan undermapp (Inställningar, Projekt, Verktyg, Material, Loggar eller Programversioner bredvid en Projekt- eller Inställningar-mapp) föreslår *Arkiv → Synkmapp* nu mappen ovanför (`AppStorage.EnclosingDataFolder`). Startskärmen varnar om synkmappen redan är vald för djupt.
+- **Projektlistan på startskärmen** hoppar över en undermapp som inte går att läsa, i stället för att bli helt tom. Är listan tom med synkmapp tittar den efter igen i en minut, ifall Google Drive visar filerna först en stund efter start.
+
+**Tester:** 866.
 
 ## 0.9.113 – Matning, spindelvarv, tid kvar och restfräsning
 

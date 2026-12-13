@@ -102,6 +102,14 @@ public sealed class SyncFolderWindow : Window
 
     private void Choose(string folder)
     {
+        if (AppStorage.EnclosingDataFolder(folder) is { } above)
+        {
+            var answer = AppDialog.Show(this, $"{folder} ligger inne i en CNC Studio-mapp.\n\nSynkmappen ska vara mappen som har Projekt, Verktyg, Material och Inställningar i sig:\n{above}\n\n" +
+                "Väljer du undermappen får den här datorn egna projekt, verktyg och maskiner där inne, skilda från de andra datorernas.\n\nAnvända den rätta mappen?",
+                "Synkmapp", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Yes);
+            if (answer == MessageBoxResult.Cancel) return;
+            if (answer == MessageBoxResult.Yes) folder = above;
+        }
         if (AppDialog.Show(this, $"Använda {folder} som synkmapp?\n\n" +
                 "• Mapparna Projekt, Verktyg, Material och Inställningar skapas där.\n" +
                 "• Den här datorns verktygs- och materialbibliotek och maskinprofil kopieras dit om mappen inte redan har några (från en annan dator).\n" +

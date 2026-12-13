@@ -208,6 +208,32 @@ public sealed class AppStorage
         return copied;
     }
 
+    /// <summary>
+    /// When <paramref name="folder"/> is one of the folders inside a CNC Studio folder (Inställningar, Projekt, Verktyg,
+    /// Material, Loggar or Programversioner, next to a Projekt or Inställningar folder): that CNC Studio folder. Else null.
+    /// Choosing CNCStudio\Inställningar as the sync folder gave one computer its own Projekt, Verktyg and machines inside it.
+    /// </summary>
+    public static string? EnclosingDataFolder(string folder)
+    {
+        try
+        {
+            var full = Path.GetFullPath(folder).TrimEnd('\\', '/');
+            var name = Path.GetFileName(full);
+            var parent = Path.GetDirectoryName(full);
+            if (parent is null || !Array.Exists(InnerFolderNames, n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase))) return null;
+            bool looksLikeData = Array.Exists(new[] { ProjectsFolderName, SettingsFolderName }, n =>
+                !string.Equals(n, name, StringComparison.OrdinalIgnoreCase) && Directory.Exists(Path.Combine(parent, n)));
+            return looksLikeData ? parent : null;
+        }
+        catch (Exception) { return null; }
+    }
+
+    private static readonly string[] InnerFolderNames =
+        { ProjectsFolderName, ToolsFolderName, MaterialsFolderName, SettingsFolderName, LogsFolderName, "Programversioner" };
+
+    /// <summary>The CNC Studio folder that the chosen sync folder sits inside, when it was chosen one level too deep; else null.</summary>
+    public string? SyncFolderTooDeep => ActiveSyncFolder is { } sync ? EnclosingDataFolder(sync) : null;
+
     /// <summary>Creates Projekt, Verktyg, Material and Inställningar in the data folder.</summary>
     public void EnsureFolders()
     {

@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using CNCStudio.Core;
 
 namespace CNCStudio.Desktop;
@@ -74,8 +75,31 @@ public partial class MainWindow
 
         var recentList = new StackPanel();
         var projects = ProjectCatalog.Recent(AppStorage.Current.ProjectsFolder, StartScreenRecentCount);
+        FillRecent(projects);
+        // Just after the computer starts, Google Drive can show the sync folder before its files: the Projekt folder then
+        // looks empty. Look again for a minute and fill the list when the projects appear.
+        if (projects.Count == 0 && AppStorage.Current.ActiveSyncFolder is not null)
+        {
+            int tries = 0;
+            var retry = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            retry.Tick += (_, _) =>
+            {
+                if (++tries > 30 || !recentList.IsLoaded && tries > 1) { retry.Stop(); return; }
+                var again = ProjectCatalog.Recent(AppStorage.Current.ProjectsFolder, StartScreenRecentCount);
+                if (again.Count == 0) return;
+                retry.Stop();
+                FillRecent(again);
+            };
+            retry.Start();
+        }
+
+        void FillRecent(IReadOnlyList<ProjectFileInfo> projects)
+        {
+        recentList.Children.Clear();
         if (projects.Count == 0)
-            recentList.Children.Add(new TextBlock { Text = "Inga sparade projekt i Projekt-mappen ännu.", Foreground = muted, Margin = new Thickness(4, 6, 4, 6) });
+            recentList.Children.Add(new TextBlock { Text = "Inga sparade projekt i Projekt-mappen ännu." +
+                (AppStorage.Current.ActiveSyncFolder is not null ? " Synkmappen läses – listan fylls i om Google Drive visar filerna om en stund." : ""),
+                Foreground = muted, Margin = new Thickness(4, 6, 4, 6), TextWrapping = TextWrapping.Wrap });
         foreach (var p in projects)
         {
             var row = new Button
@@ -99,8 +123,14 @@ public partial class MainWindow
             row.Click += (_, _) => OpenProject(path);
             recentList.Children.Add(row);
         }
+        }
 
         var folderLink = new TextBlock { Text = AppStorage.Current.ProjectsFolder, Foreground = muted, FontSize = 11.5, Margin = new Thickness(0, 10, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
+        var tooDeep = AppStorage.Current.SyncFolderTooDeep is { } above
+            ? new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0), FontSize = 13, Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xC8, 0x57)),
+                Text = $"⚠ Synkmappen är vald en nivå för djupt: {AppStorage.Current.ActiveSyncFolder}. Den här datorn använder då egna projekt, verktyg och maskiner där inne, " +
+                       $"inte de som de andra datorerna delar. Välj {above} under Arkiv → Synkmapp." }
+            : null;
 
         var body = new StackPanel { Width = 760, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Children =
         {
@@ -116,6 +146,7 @@ public partial class MainWindow
                 Child = new ScrollViewer { MaxHeight = 380, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = recentList } },
             folderLink
         } };
+        if (tooDeep is not null) body.Children.Add(tooDeep);
 
         return new Border
         {

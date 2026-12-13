@@ -32,3 +32,27 @@ public class ProjectCatalogTests
         Assert.Empty(ProjectCatalog.Recent(Path.Combine(Path.GetTempPath(), "saknas-" + Guid.NewGuid().ToString("N")), 10));
     }
 }
+
+/// <summary>A sync folder chosen one level too deep (CNCStudio\Inställningar) is recognised, and the right folder named.</summary>
+public class SyncFolderDepthTests
+{
+    [Fact]
+    public void A_folder_inside_a_cnc_studio_folder_points_to_it()
+    {
+        var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "cncstudio-sync-" + Guid.NewGuid().ToString("N"))).FullName;
+        try
+        {
+            foreach (var sub in new[] { "Projekt", "Verktyg", "Material", "Inställningar", "Programversioner" }) Directory.CreateDirectory(Path.Combine(root, sub));
+            Assert.Equal(root, AppStorage.EnclosingDataFolder(Path.Combine(root, "Inställningar")));
+            Assert.Equal(root, AppStorage.EnclosingDataFolder(Path.Combine(root, "projekt") + "\\"));
+            Assert.Equal(root, AppStorage.EnclosingDataFolder(Path.Combine(root, "Programversioner")));
+            Assert.Null(AppStorage.EnclosingDataFolder(root));                                     // the right folder
+            var other = Directory.CreateDirectory(Path.Combine(root, "Annat")).FullName;
+            Assert.Null(AppStorage.EnclosingDataFolder(other));
+            // A folder that happens to be called Projekt, with no CNC Studio folders beside it, is fine.
+            var lone = Directory.CreateDirectory(Path.Combine(other, "Projekt")).FullName;
+            Assert.Null(AppStorage.EnclosingDataFolder(lone));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+}

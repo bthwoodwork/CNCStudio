@@ -29,19 +29,27 @@ public static class ProjectCatalog
     {
         if (!Directory.Exists(projectsFolder) || max <= 0) return Array.Empty<ProjectFileInfo>();
         var root = System.IO.Path.GetFullPath(projectsFolder);
-        IEnumerable<string> files;
-        try { files = Directory.EnumerateFiles(root, "*" + Extension, SearchOption.AllDirectories).ToList(); }
-        catch (Exception) { return Array.Empty<ProjectFileInfo>(); }        // a folder that cannot be read
-        return files
-            .Select(f =>
+        // A subfolder that cannot be read (Google Drive still fetching it, no access) is skipped – it must not empty the
+        // whole list, as it did when one exception ended the search.
+        var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, MatchCasing = MatchCasing.CaseInsensitive };
+        var found = new List<ProjectFileInfo>();
+        try
+        {
+            foreach (var f in Directory.EnumerateFiles(root, "*" + Extension, options))
             {
-                var name = System.IO.Path.GetFileName(f);
-                name = name[..^Extension.Length];
-                var dir = System.IO.Path.GetDirectoryName(f)!;
-                string? sub = string.Equals(dir.TrimEnd('\\'), root.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)
-                    ? null : System.IO.Path.GetRelativePath(root, dir);
-                return new ProjectFileInfo(f, name, sub, File.GetLastWriteTime(f));
-            })
-            .OrderByDescending(p => p.LastWrite).Take(max).ToList();
+                try
+                {
+                    var name = System.IO.Path.GetFileName(f);
+                    name = name[..^Extension.Length];
+                    var dir = System.IO.Path.GetDirectoryName(f)!;
+                    string? sub = string.Equals(dir.TrimEnd('\\'), root.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)
+                        ? null : System.IO.Path.GetRelativePath(root, dir);
+                    found.Add(new ProjectFileInfo(f, name, sub, File.GetLastWriteTime(f)));
+                }
+                catch (Exception) { }                                         // this file only
+            }
+        }
+        catch (Exception) { }                                                 // keep what was found before the folder failed
+        return found.OrderByDescending(p => p.LastWrite).Take(max).ToList();
     }
 }

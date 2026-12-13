@@ -50,7 +50,7 @@ Statusraden längst ned visar vad som händer och vad nästa steg är. Läs den 
 
 - **Arkiv → Nytt / Öppna / Spara / Spara som.** Projekt sparas som `namn.cncstudio.json`. Skriver du bara ett namn läggs ändelsen till automatiskt.
 - Startsidan visar de senaste projekten i Projekt-mappen.
-- **Arkiv → Synkmapp (Google Drive)…** lägger projekt, verktyg, material, maskinprofiler och loggar i en mapp som synkas mellan datorer.
+- **Arkiv → Synkmapp (Google Drive)…** lägger projekt, verktyg, material, maskinprofiler och loggar i en mapp som synkas mellan datorer. Välj mappen som har Projekt, Verktyg, Material och Inställningar i sig, till exempel `CNCStudio`, inte någon av mapparna i den. Väljer du en av dem föreslår programmet den rätta, och startskärmen varnar om valet redan är fel.
 
 ## Autospara och osparade ändringar
 
