@@ -1,5 +1,7 @@
-﻿using System.Windows;
+﻿using System.Diagnostics;
+using System.Windows;
 using System.Windows.Media;
+using System.Windows.Threading;
 using CNCStudio.Core;
 using CNCStudio.Core.GCode;
 using CNCStudio.Core.Grbl;
@@ -104,10 +106,53 @@ public partial class MainWindow
     {
         if (!_show3D || View3DPanel is null) return;
         if (!HasJobPath) { View3DPanel.ClearJob(); View3DPanel.ShowLiveStock(null, false); _liveStock = null; return; }
-        double l = _document.MaterialHeight;
-        View3DPanel.ShowJob(JobPath, _jobPathIndex, _jobPathFraction,
-            (x, y) => { var (dx, dy) = _document.FromWork(x, y); return new Point(dx, l - dy); }, _jobToolWork);
+        View3DPanel.ShowJob(JobPath, _jobPathIndex, _jobPathFraction, WorkTo3D, _jobToolWork);
         UpdateLiveStock();
+    }
+
+    /// <summary>Only the tool moved: its mark and the material in the 3D view, not the whole program's path.</summary>
+    private void Update3DJobTool()
+    {
+        if (!_show3D || View3DPanel is null || !HasJobPath) return;
+        View3DPanel.ShowJobTool(WorkTo3D, _jobToolWork);
+        UpdateLiveStock();
+    }
+
+    private Point WorkTo3D(double x, double y)
+    {
+        var (dx, dy) = _document.FromWork(x, y);
+        return new Point(dx, _document.MaterialHeight - dy);
+    }
+
+    // ---- Redrawing the run/remaining split during a run ----
+
+    // A finishing program can have hundreds of thousands of moves, and drawing them all takes the window a good part of
+    // a second. During a run the split is therefore redrawn only so often that drawing takes at most a tenth of the time.
+    private readonly Stopwatch _pathRedrawClock = Stopwatch.StartNew();
+    private TimeSpan _pathRedrawAt;
+    private DispatcherTimer? _pathRedrawTimer;
+    private static readonly TimeSpan MinPathRedrawInterval = TimeSpan.FromMilliseconds(500);
+
+    private void RequestJobPathRedraw()
+    {
+        var now = _pathRedrawClock.Elapsed;
+        if (now >= _pathRedrawAt) { RedrawJobPathNow(); return; }
+        Update3DJobTool();
+        if (_pathRedrawTimer is null)
+        {
+            _pathRedrawTimer = new DispatcherTimer(DispatcherPriority.Background);
+            _pathRedrawTimer.Tick += (_, _) => { _pathRedrawTimer!.Stop(); RedrawJobPathNow(); };
+        }
+        if (!_pathRedrawTimer.IsEnabled) { _pathRedrawTimer.Interval = _pathRedrawAt - now; _pathRedrawTimer.Start(); }
+    }
+
+    private void RedrawJobPathNow()
+    {
+        _pathRedrawTimer?.Stop();
+        var start = _pathRedrawClock.Elapsed;
+        UpdateJobPathGeometry();
+        var cost = _pathRedrawClock.Elapsed - start;
+        _pathRedrawAt = _pathRedrawClock.Elapsed + TimeSpan.FromTicks(Math.Max(MinPathRedrawInterval.Ticks, cost.Ticks * 10));
     }
 
     // ---- The material during a run ----
@@ -177,16 +222,16 @@ public partial class MainWindow
             if (dist < 0.05) break;                                 // on this segment: earliest match wins
         }
         if (bestIndex < 0 || bestDist > 2 || bestIndex == _jobPathIndex && Math.Abs(bestT - _jobPathFraction) < 0.01)
-        { Update3DJob(); return; }                                  // only the tool moved (or not on the path)
+        { Update3DJobTool(); return; }                                 // only the tool moved (or not on the path)
         _jobPathIndex = bestIndex; _jobPathFraction = bestT;
-        UpdateJobPathGeometry();
+        RequestJobPathRedraw();
     }
 
     /// <summary>When a program has finished: all of it has run.</summary>
     private void MarkJobPathDone()
     {
         _jobPathIndex = JobPath.Count; _jobPathFraction = 0;
-        UpdateJobPathGeometry();
+        RedrawJobPathNow();
     }
 
     private static (double Dist, double T) Distance(ProgramMove s, double[] p)

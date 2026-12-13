@@ -247,6 +247,16 @@ public partial class View3DPanel : UserControl
         if (!_jobActive) { _jobActive = true; Layer_Changed(this, new RoutedEventArgs()); }
     }
 
+    /// <summary>Moves only the tool's mark (cheap, every status report); the path is redrawn by <see cref="ShowJob"/>.</summary>
+    public void ShowJobTool(Func<double, double, Point> toView, double[]? tool)
+    {
+        if (!_jobActive) return;
+        Point3D P(double x, double y, double z) { var p = toView(x, y); return new Point3D(p.X, p.Y, z); }
+        _jobTool.Geometry = LineGeometry(tool is { Length: >= 3 } t
+            ? new[] { (P(t[0], t[1], t[2]), P(t[0], t[1], t[2] + 25)) }
+            : Array.Empty<(Point3D, Point3D)>());
+    }
+
     /// <summary>No program loaded: back to the planned cuts.</summary>
     public void ClearJob()
     {
@@ -368,7 +378,15 @@ public partial class View3DPanel : UserControl
     private DispatcherTimer CreateLiveTimer()
     {
         var t = new DispatcherTimer { Interval = LiveRebuildInterval };
-        t.Tick += (_, _) => { if (_liveDirty) RebuildLive(); else t.Stop(); };
+        t.Tick += (_, _) =>
+        {
+            if (!_liveDirty) { t.Stop(); return; }
+            // A big material takes long to rebuild: then rebuild less often, so it takes at most a fifth of the window's time.
+            var start = DateTime.UtcNow;
+            RebuildLive();
+            var cost = DateTime.UtcNow - start;
+            t.Interval = TimeSpan.FromTicks(Math.Max(LiveRebuildInterval.Ticks, cost.Ticks * 5));
+        };
         return t;
     }
 

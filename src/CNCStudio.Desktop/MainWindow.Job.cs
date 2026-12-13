@@ -148,7 +148,9 @@ public partial class MainWindow
         var started = DateTime.Now;
         BeginHoldTracking();
         _jobClock = NewJobClock(startIndex); _runStarted = started;
-        var result = await runner.RunAsync(startIndex, preamble);
+        // The lines go to GRBL from a worker thread, so a busy window (a big program drawn in the views) never keeps
+        // the machine waiting for its next line; progress comes back through the dispatcher.
+        var result = await Task.Run(() => runner.RunAsync(startIndex, preamble));
         var due = LogJob(started, result, runner.TotalLines, resumed: startIndex > 0);
         var wear = RecordToolWear(started);
         _runner = null;

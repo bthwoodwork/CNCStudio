@@ -20,7 +20,6 @@ public partial class MainWindow
 
     private SimulationWindow? _simWindow;
     private GCodePlayback? _sim;
-    private DateTime _simDrawnAt;
     private Canvas? _simMarker;
 
     internal bool Simulating => _sim is not null;
@@ -106,13 +105,8 @@ public partial class MainWindow
         _jobPathIndex = p.Index; _jobPathFraction = p.Fraction;
         _jobToolWork = new[] { p.X, p.Y, p.Z };
         UpdateSimMarker(p);
-        double every = Math.Clamp(sim.Moves.Count / 800.0, 100, 500);   // ms between full redraws
-        var now = DateTime.UtcNow;
-        if (force || (now - _simDrawnAt).TotalMilliseconds >= every)
-        {
-            _simDrawnAt = now;
-            UpdateJobPathGeometry();   // the 2D split and, through it, the 3D path and material
-        }
+        // The 2D split and, through it, the 3D path and material – as often as a run redraws them.
+        if (force) RedrawJobPathNow(); else RequestJobPathRedraw();
         return true;
     }
 
